@@ -208,19 +208,28 @@ private fun rememberClockMillis(until: Long): Long {
     return now
 }
 
-/** Seconds since the head appeared, advanced every frame unless motion is reduced. */
+/** Seconds since the head appeared, advanced at most 30 times a second unless motion is reduced. */
 @Composable
 private fun rememberAnimationSeconds(reduceMotion: Boolean): Double {
     var seconds by remember { mutableDoubleStateOf(0.0) }
     LaunchedEffect(reduceMotion) {
         if (reduceMotion) return@LaunchedEffect
+        // Review F14: the mesh is recomputed on every animation tick, so the
+        // tick itself is capped at ~30 fps instead of every display frame.
         val start = withFrameNanos { it }
+        var lastEmittedNanos = start
         while (true) {
-            withFrameNanos { frame -> seconds = (frame - start) / 1e9 }
+            val frameNanos = withFrameNanos { it }
+            if (frameNanos - lastEmittedNanos >= MIN_ANIMATION_FRAME_INTERVAL_NANOS) {
+                seconds = (frameNanos - start) / 1e9
+                lastEmittedNanos = frameNanos
+            }
         }
     }
     return seconds
 }
+
+private const val MIN_ANIMATION_FRAME_INTERVAL_NANOS: Long = 33_000_000L
 
 /** The owner's photo, warped every frame into the agent's expression for the mood. */
 @Composable

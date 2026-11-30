@@ -133,17 +133,27 @@ object PortraitMath {
     }
 
     /** Where one photo point lands (in photo coordinates) for a pose. */
-    fun deform(f: FaceFrame, w: PortraitWeights, u: Double, v: Double, pose: PortraitPose, aspect: Double): PortraitPoint {
+    fun deform(f: FaceFrame, w: PortraitWeights, u: Double, v: Double, pose: PortraitPose, aspect: Double): PortraitPoint =
+        deform(f, w, u, v, pose, aspect, poseTrig(pose))
+
+    /**
+     * Per-pose trig, computed once per frame (review F14): the old path
+     * recomputed `sin`/`cos` of the pose for every one of the 1089 vertices.
+     */
+    data class PoseTrig(val sinYaw: Double, val sinPitch: Double, val cosRoll: Double, val sinRoll: Double)
+
+    fun poseTrig(pose: PortraitPose): PoseTrig =
+        PoseTrig(sin(pose.yaw), sin(pose.pitch), cos(pose.roll), sin(pose.roll))
+
+    fun deform(f: FaceFrame, w: PortraitWeights, u: Double, v: Double, pose: PortraitPose, aspect: Double, trig: PoseTrig): PortraitPoint {
         val down = w.jaw * pose.mouth * JAW_DROP * f.mouthDistance +
             w.lid * pose.blink * LID_TRAVEL * f.eyeDistance -
             w.brow * pose.brow * BROW_LIFT * f.eyeDistance
         var x = (u - f.origin.x) * aspect + f.down.x * down
         var y = v - f.origin.y + f.down.y * down
-        x += sin(pose.yaw) * w.depth * PARALLAX
-        y += sin(pose.pitch) * w.depth * PARALLAX
-        val c = cos(pose.roll)
-        val s = sin(pose.roll)
-        return PortraitPoint((x * c - y * s) / aspect + f.origin.x, x * s + y * c + f.origin.y)
+        x += trig.sinYaw * w.depth * PARALLAX
+        y += trig.sinPitch * w.depth * PARALLAX
+        return PortraitPoint((x * trig.cosRoll - y * trig.sinRoll) / aspect + f.origin.x, x * trig.sinRoll + y * trig.cosRoll + f.origin.y)
     }
 
     fun deform(cal: PortraitCalibration, u: Double, v: Double, pose: PortraitPose, aspect: Double = 1.0): PortraitPoint {

@@ -29,7 +29,27 @@ data class MediaItem(
     val imdbId: String?,
     val artworkUrl: String?,
     val streamUrl: String,
-)
+) {
+    /**
+     * Precomputed lowercase search haystack (review F6): built once per item
+     * instead of allocating `listOfNotNull(...)` and lowercasing every field
+     * on every keystroke. Kept out of the constructor so equality stays on
+     * the server fields.
+     */
+    val searchHaystack: String by lazy {
+        listOfNotNull(
+            title,
+            mediaType,
+            year?.toString(),
+            genre,
+            resolution,
+            codec,
+        ).joinToString(" ") { it.lowercase() }
+    }
+
+    /** Lowercase sort key, computed once per item (review F7). */
+    val sortTitleKey: String by lazy { title.lowercase() }
+}
 
 data class ServerInfo(
     val name: String,
@@ -126,15 +146,21 @@ data class CinaVaultUiState(
         get() {
             val query = searchQuery.trim().lowercase()
             if (query.isEmpty()) return library
-            return library.filter { item ->
-                listOfNotNull(
-                    item.title,
-                    item.mediaType,
-                    item.year?.toString(),
-                    item.genre,
-                    item.resolution,
-                    item.codec,
-                ).any { value -> value.lowercase().contains(query) }
-            }
+            // One `contains` per item against the precomputed haystack (F6):
+            // no per-keystroke allocations and no per-field lowercasing.
+            return library.filter { item -> item.searchHaystack.contains(query) }
         }
 }
+
+/**
+ * Library sort (review F7): favourites first, then verified, then newest,
+ * then title. The title key is each item's precomputed [MediaItem.sortTitleKey],
+ * so sorting costs O(n) lowercases instead of O(n log n).
+ */
+fun smartSort(items: List<MediaItem>): List<MediaItem> =
+    items.sortedWith(
+        compareByDescending<MediaItem> { it.favorite }
+            .thenByDescending { it.verified }
+            .thenByDescending { it.dateAdded }
+            .thenBy { it.sortTitleKey },
+    )
