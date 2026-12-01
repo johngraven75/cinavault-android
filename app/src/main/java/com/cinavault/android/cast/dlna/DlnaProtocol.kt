@@ -128,10 +128,15 @@ object DlnaProtocol {
             // rejected outright and no external entity/DTD is ever loaded.
             // If a parser rejects any of these features the outer
             // runCatching still fails safe (returns null).
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-            factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
-            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-            factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+            // NOTE: the "http://" in these feature names is part of the XML
+            // parser's feature identifiers, not a network URL — no HTTP
+            // request is made here. Sonar rule S5332 flags the literal, so
+            // each line carries NOSONAR (false positive, not a suppression
+            // of a real cleartext call).
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) // NOSONAR
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false) // NOSONAR
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false) // NOSONAR
+            factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) // NOSONAR
             val builder = factory.newDocumentBuilder()
             val doc = builder.parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
             val device = doc.getElementsByTagName("device").item(0) as? Element ?: return null

@@ -73,6 +73,7 @@ import com.cinavault.android.data.AgentUiState
 import com.cinavault.android.data.MediaItem
 import com.cinavault.android.data.RemoteSession
 import com.cinavault.android.data.ServerInfo
+import kotlinx.coroutines.launch
 import com.cinavault.android.ui.theme.CinaVaultCyan
 import com.cinavault.android.ui.theme.CinaVaultEmerald
 import com.cinavault.android.ui.theme.CinaVaultMagenta
@@ -85,7 +86,6 @@ import com.google.android.gms.cast.framework.CastButtonFactory
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
-import kotlinx.coroutines.launch
 
 @Composable
 fun RemoteScreen(session: RemoteSession, serverInfo: ServerInfo?, statusMessage: String, onRefresh: () -> Unit) {
@@ -107,8 +107,17 @@ fun CastingScreen(selectedMedia: MediaItem?, streamUrl: String? = null, token: S
     val context = LocalContext.current
     val castContext = remember { runCatching { CastContext.getSharedInstance(context) }.getOrNull() }
     val scope = rememberCoroutineScope()
-    var device by remember { mutableStateOf(castContext?.sessionManager?.currentCastSession?.castDevice?.friendlyName) }
     var castStatus by remember { mutableStateOf<String?>(null) }
+    // DLNA (review F15): SSDP discovery + AVTransport playback to renderers
+    // on the local network. See docs/casting.md for the protocol and the
+    // server-side auth follow-up.
+    val dlnaDiscovery = remember { DlnaDiscovery(context) }
+    val dlnaController = remember { DlnaController() }
+    var dlnaDevices by remember { mutableStateOf<List<DlnaDevice>>(emptyList()) }
+    var dlnaScanning by remember { mutableStateOf(false) }
+    var dlnaStatus by remember { mutableStateOf<String?>(null) }
+    var activeDlnaDevice by remember { mutableStateOf<DlnaDevice?>(null) }
+    var device by remember { mutableStateOf(castContext?.sessionManager?.currentCastSession?.castDevice?.friendlyName) }
     // Review F16: the session/device used to be read once and refreshed only
     // by a manual button. A SessionManagerListener now keeps it live.
     DisposableEffect(castContext) {
@@ -131,16 +140,6 @@ fun CastingScreen(selectedMedia: MediaItem?, streamUrl: String? = null, token: S
         sessionManager?.addSessionManagerListener(listener, CastSession::class.java)
         onDispose { sessionManager?.removeSessionManagerListener(listener, CastSession::class.java) }
     }
-    // DLNA (review F15): SSDP discovery + AVTransport playback to renderers
-    // on the local network. See docs/casting.md for the protocol and the
-    // server-side auth follow-up.
-    val dlnaDiscovery = remember { DlnaDiscovery(context) }
-    val dlnaController = remember { DlnaController() }
-    var dlnaDevices by remember { mutableStateOf<List<DlnaDevice>>(emptyList()) }
-    var dlnaScanning by remember { mutableStateOf(false) }
-    var dlnaStatus by remember { mutableStateOf<String?>(null) }
-    var activeDlnaDevice by remember { mutableStateOf<DlnaDevice?>(null) }
-
     ScreenColumn {
         ScreenHero("Casting Center", "Automatic Cast discovery and secure playback handoff.", Icons.Rounded.CastConnected, CinaVaultMagenta)
         GlassPanel {

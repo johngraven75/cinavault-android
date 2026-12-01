@@ -77,7 +77,12 @@ descriptions and SOAP replies are a few kilobytes, and an unbounded read
 would let a broken or hostile LAN device exhaust the app's memory.
 The stream URL itself stays HTTPS — only renderer-control traffic on the
 local network is plain HTTP, which is what UPnP requires. The global
-cleartext ban for URL-based traffic is untouched.
+cleartext ban for URL-based traffic is untouched. Device descriptions come
+from arbitrary LAN devices, so the XML parser is hardened against XXE
+(DOCTYPE disallowed, external entities/DTD off). Note: Sonar rule S5332
+flags the `http://` inside those XML feature-name literals — a false
+positive (they are parser identifiers, not URLs), marked `NOSONAR` with a
+comment in `DlnaProtocol.kt`.
 
 ## Auth (F2) — the part that still needs the server
 
