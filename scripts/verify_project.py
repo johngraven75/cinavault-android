@@ -100,6 +100,7 @@ require(
     "parseDeviceDescription",
     "setAvTransportUri",
     "disallow-doctype-decl",
+    "audioItem",
 )
 require(
     "app/src/main/java/com/cinavault/android/cast/dlna/DlnaDiscovery.kt",
@@ -115,6 +116,7 @@ require(
     "app/src/main/java/com/cinavault/android/cast/dlna/LanHttp.kt",
     "isPrivateLanHost",
     "Refusing LAN HTTP",
+    "MAX_RESPONSE_BYTES",
 )
 require(
     "app/src/test/java/com/cinavault/android/CastingTest.kt",

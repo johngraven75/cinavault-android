@@ -60,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,6 +95,10 @@ import com.cinavault.android.ui.theme.CinaVaultOrchid
 import com.cinavault.android.ui.theme.CinaVaultPanel
 import com.cinavault.android.ui.theme.CinaVaultText
 import com.google.android.gms.cast.framework.CastButtonFactory
+import kotlinx.coroutines.delay
+
+/** Search is applied this long after the user stops typing (review F6). */
+private const val SEARCH_DEBOUNCE_MILLIS: Long = 200L
 
 private val primaryDestinations = listOf(
     AppDestination.Library,
@@ -310,9 +315,12 @@ private fun DestinationContent(
     sessionToken: () -> String?,
 ) {
     val session = state.session ?: return
+    // Review F6: the filtered list is memoised on (library, query) so
+    // unrelated state changes (refreshing, status text) do not re-filter.
+    val filteredLibrary = remember(state.library, state.searchQuery) { state.filteredLibrary }
     when (destination) {
         AppDestination.Library -> LibraryScreen(
-            items = state.filteredLibrary,
+            items = filteredLibrary,
             refreshing = state.refreshing,
             lastRefreshEpochMillis = state.lastRefreshEpochMillis,
             absoluteMediaUrl = absoluteMediaUrl,
@@ -434,9 +442,21 @@ private fun SpatialCommandBar(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        // Review F6: the field is locally controlled and the ViewModel only
+        // hears about the query ~200 ms after the user stops typing, so a
+        // keystroke no longer re-filters the whole library and recomposes
+        // the app on every character.
+        var queryText by rememberSaveable { mutableStateOf(state.searchQuery) }
+        LaunchedEffect(state.searchQuery) {
+            if (state.searchQuery != queryText) queryText = state.searchQuery
+        }
+        LaunchedEffect(queryText) {
+            delay(SEARCH_DEBOUNCE_MILLIS)
+            if (queryText != state.searchQuery) onSearch(queryText)
+        }
         OutlinedTextField(
-            value = state.searchQuery,
-            onValueChange = onSearch,
+            value = queryText,
+            onValueChange = { queryText = it },
             modifier = Modifier.weight(0.66f),
             singleLine = true,
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
@@ -446,14 +466,24 @@ private fun SpatialCommandBar(
         IconButton(onClick = onOpenCommands) {
             Icon(Icons.Rounded.Apps, contentDescription = "Open command palette")
         }
-        AndroidView(
-            factory = { context ->
-                MediaRouteButton(context).also { button ->
-                    CastButtonFactory.setUpMediaRouteButton(context, button)
-                }
-            },
-            modifier = Modifier.size(42.dp),
-        )
+        // Review F10: building the MediaRouteButton initialises CastContext
+        // during first composition. Show a plain button until the user
+        // actually wants Cast; only then is the framework initialised.
+        var castReady by rememberSaveable { mutableStateOf(false) }
+        if (castReady) {
+            AndroidView(
+                factory = { context ->
+                    MediaRouteButton(context).also { button ->
+                        CastButtonFactory.setUpMediaRouteButton(context, button)
+                    }
+                },
+                modifier = Modifier.size(42.dp),
+            )
+        } else {
+            IconButton(onClick = { castReady = true }) {
+                Icon(Icons.Rounded.Cast, contentDescription = "Show Cast devices")
+            }
+        }
         IconButton(onClick = onRefresh) {
             if (state.refreshing) {
                 CircularProgressIndicator(modifier = Modifier.size(19.dp), strokeWidth = 2.dp)

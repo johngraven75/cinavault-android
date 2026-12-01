@@ -48,9 +48,10 @@ identical listener code will conflict trivially on `ControlScreens.kt`.
   never silent.
 - `ui/ControlScreens.kt`: "Find DLNA renderers" in the Casting Center,
   per-renderer "Cast here", and Pause / Stop for the active renderer.
-- `CastingTest.kt`: 17 unit tests (MIME table, customData escaping, SSDP,
-  description parsing incl. XXE rejection, SOAP bodies, H:MM:SS, LanHttp
-  loopback round-trip + non-LAN refusal + chunked parsing).
+- `CastingTest.kt`: 20 unit tests (MIME table, customData escaping, SSDP,
+  description parsing incl. XXE rejection, SOAP bodies, H:MM:SS, DIDL-Lite
+  media class, LanHttp loopback round-trip + non-LAN refusal + chunked
+  parsing + 1 MiB response cap).
 
 ## Library choice: manual SSDP + SOAP, no new dependency
 
@@ -71,6 +72,9 @@ Weakening the global config would open internet cleartext, so instead
 `LanHttp` speaks HTTP over a raw socket and only ever to a private
 LAN/loopback host (`DlnaProtocol.isPrivateLanHost`, enforced before
 connecting; an SSDP response pointing at an internet host is refused).
+Renderer responses are capped at 1 MiB (`MAX_RESPONSE_BYTES`): device
+descriptions and SOAP replies are a few kilobytes, and an unbounded read
+would let a broken or hostile LAN device exhaust the app's memory.
 The stream URL itself stays HTTPS — only renderer-control traffic on the
 local network is plain HTTP, which is what UPnP requires. The global
 cleartext ban for URL-based traffic is untouched.
@@ -102,7 +106,7 @@ What is still missing, and is a server decision (not guessed here):
 
 - `python3 scripts/verify_project.py` — must pass (exit 0); the script now
   also asserts the new casting files' invariants.
-- `CastingTest` — 17 unit tests, run by CI (`testDebugUnitTest`).
+- `CastingTest` — 20 unit tests, run by CI (`testDebugUnitTest`).
 - Brace/paren balance checked on every changed file before pushing.
 - No kotlinc/java in this sandbox and Gradle does not run here, so the
   compile + lint gate is CI on the PR (`lintDebug` + `testDebugUnitTest` +

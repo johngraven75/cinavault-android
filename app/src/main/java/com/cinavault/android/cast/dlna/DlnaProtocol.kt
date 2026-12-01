@@ -188,7 +188,14 @@ object DlnaProtocol {
         append("xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">")
         append("<item id=\"0\" parentID=\"0\" restricted=\"1\">")
         append("<dc:title>${xmlEscape(title)}</dc:title>")
-        append("<upnp:class>object.item.videoItem</upnp:class>")
+        // The UPnP class must match the media: labelling an audio track
+        // as a videoItem makes some renderers reject or misclassify it.
+        val upnpClass = when {
+            mime.startsWith("audio/") -> "object.item.audioItem.musicTrack"
+            mime.startsWith("image/") -> "object.item.imageItem.photo"
+            else -> "object.item.videoItem"
+        }
+        append("<upnp:class>$upnpClass</upnp:class>")
         append("<res protocolInfo=\"http-get:*:${xmlEscape(mime)}:*\">${xmlEscape(uri)}</res>")
         append("</item></DIDL-Lite>")
     }

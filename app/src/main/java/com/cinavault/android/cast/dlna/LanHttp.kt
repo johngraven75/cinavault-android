@@ -24,6 +24,29 @@ object LanHttp {
 
     data class Response(val statusCode: Int, val body: String)
 
+    /**
+     * Largest renderer response accepted (1 MiB). Device descriptions and
+     * SOAP replies are a few kilobytes; without a cap, a hostile or broken
+     * LAN device could exhaust the app's memory by streaming an unbounded
+     * response (CodeAnt review on PR #32).
+     */
+    const val MAX_RESPONSE_BYTES = 1_048_576
+
+    /** Reads at most [MAX_RESPONSE_BYTES] from [inputStream]; throws if more arrive. */
+    fun readCapped(inputStream: java.io.InputStream): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val read = inputStream.read(buffer)
+            if (read == -1) break
+            if (out.size() + read > MAX_RESPONSE_BYTES) {
+                throw java.io.IOException("LAN HTTP response exceeds $MAX_RESPONSE_BYTES bytes")
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
     /** Plain-HTTP GET to a LAN host. Throws on a non-LAN host. */
     fun get(url: String, timeoutMillis: Int = 5000): String =
         request(url, method = "GET", body = null, contentType = null, headers = emptyMap(), timeoutMillis)
@@ -75,7 +98,7 @@ object LanHttp {
             out.write(requestHead.toByteArray(Charsets.UTF_8))
             if (body != null) out.write(body)
             out.flush()
-            val raw = socket.getInputStream().readBytes()
+            val raw = readCapped(socket.getInputStream())
             return parseResponse(raw)
         }
     }

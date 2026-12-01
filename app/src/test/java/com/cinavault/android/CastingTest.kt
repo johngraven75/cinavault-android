@@ -289,6 +289,32 @@ class CastingTest {
         assertEquals("plain-body", parsed.body)
     }
 
+    @Test
+    fun didlLiteMetadata_usesAudioClassForAudio() {
+        val audio = DlnaProtocol.didlLiteMetadata("http://192.168.1.20/song.mp3", "Song", "audio/mpeg")
+        assertTrue(audio.contains("object.item.audioItem.musicTrack"))
+        assertFalse(audio.contains("object.item.videoItem"))
+        val video = DlnaProtocol.didlLiteMetadata("http://192.168.1.20/film.mp4", "Film", "video/mp4")
+        assertTrue(video.contains("object.item.videoItem"))
+    }
+
+    @Test
+    fun lanHttp_readCapped_acceptsUpToCap() {
+        val input = java.io.ByteArrayInputStream(ByteArray(LanHttp.MAX_RESPONSE_BYTES) { 0x78 })
+        assertEquals(LanHttp.MAX_RESPONSE_BYTES, LanHttp.readCapped(input).size)
+    }
+
+    @Test
+    fun lanHttp_readCapped_rejectsOversizedInput() {
+        val input = java.io.ByteArrayInputStream(ByteArray(LanHttp.MAX_RESPONSE_BYTES + 1) { 0x78 })
+        try {
+            LanHttp.readCapped(input)
+            throw AssertionError("expected IOException")
+        } catch (expected: java.io.IOException) {
+            assertTrue(expected.message!!.contains("exceeds"))
+        }
+    }
+
     private fun readHttpRequest(input: java.io.InputStream): ByteArray {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(1)

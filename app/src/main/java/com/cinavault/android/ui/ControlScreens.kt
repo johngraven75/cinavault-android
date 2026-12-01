@@ -20,9 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CastConnected
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.EnhancedEncryption
 import androidx.compose.material.icons.rounded.Key
@@ -30,16 +27,19 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -48,9 +48,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,9 +69,6 @@ import com.cinavault.android.cast.CastPlayer
 import com.cinavault.android.cast.dlna.DlnaController
 import com.cinavault.android.cast.dlna.DlnaDevice
 import com.cinavault.android.cast.dlna.DlnaDiscovery
-import com.google.android.gms.cast.framework.CastSession
-import com.google.android.gms.cast.framework.SessionManagerListener
-import kotlinx.coroutines.launch
 import com.cinavault.android.data.AgentUiState
 import com.cinavault.android.data.MediaItem
 import com.cinavault.android.data.RemoteSession
@@ -86,6 +83,9 @@ import com.cinavault.android.ui.theme.CinaVaultSolar
 import com.cinavault.android.ui.theme.CinaVaultText
 import com.google.android.gms.cast.framework.CastButtonFactory
 import com.google.android.gms.cast.framework.CastContext
+import com.google.android.gms.cast.framework.CastSession
+import com.google.android.gms.cast.framework.SessionManagerListener
+import kotlinx.coroutines.launch
 
 @Composable
 fun RemoteScreen(session: RemoteSession, serverInfo: ServerInfo?, statusMessage: String, onRefresh: () -> Unit) {
@@ -105,18 +105,19 @@ fun RemoteScreen(session: RemoteSession, serverInfo: ServerInfo?, statusMessage:
 @Composable
 fun CastingScreen(selectedMedia: MediaItem?, streamUrl: String? = null, token: String? = null, artworkUrl: String? = null) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val castContext = remember { runCatching { CastContext.getSharedInstance(context) }.getOrNull() }
+    val scope = rememberCoroutineScope()
     var device by remember { mutableStateOf(castContext?.sessionManager?.currentCastSession?.castDevice?.friendlyName) }
     var castStatus by remember { mutableStateOf<String?>(null) }
-    // Review F16: the Cast session is observed live instead of being read
-    // once and refreshed by a manual button.
+    // Review F16: the session/device used to be read once and refreshed only
+    // by a manual button. A SessionManagerListener now keeps it live.
     DisposableEffect(castContext) {
         val sessionManager = castContext?.sessionManager
-        val refresh: () -> Unit = {
-            device = sessionManager?.currentCastSession?.castDevice?.friendlyName
-        }
         val listener = object : SessionManagerListener<CastSession> {
+            private fun refresh() {
+                device = sessionManager?.currentCastSession?.castDevice?.friendlyName
+            }
+
             override fun onSessionStarted(session: CastSession, sessionId: String) = refresh()
             override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) = refresh()
             override fun onSessionResuming(session: CastSession, sessionId: String) = refresh()
@@ -130,7 +131,6 @@ fun CastingScreen(selectedMedia: MediaItem?, streamUrl: String? = null, token: S
         sessionManager?.addSessionManagerListener(listener, CastSession::class.java)
         onDispose { sessionManager?.removeSessionManagerListener(listener, CastSession::class.java) }
     }
-
     // DLNA (review F15): SSDP discovery + AVTransport playback to renderers
     // on the local network. See docs/casting.md for the protocol and the
     // server-side auth follow-up.
@@ -241,7 +241,7 @@ fun CastingScreen(selectedMedia: MediaItem?, streamUrl: String? = null, token: S
                                 dlnaController.play(renderer, streamUrl, selectedMedia.title, mime)
                                     .onSuccess {
                                         activeDlnaDevice = renderer
-                                        dlnaStatus = "Playing on ${renderer.friendlyName}."
+                                        dlnaStatus = "Play command sent to ${renderer.friendlyName}."
                                     }
                                     .onFailure { error ->
                                         dlnaStatus = "DLNA play failed: ${error.message ?: "renderer refused the load"}"
@@ -258,7 +258,7 @@ fun CastingScreen(selectedMedia: MediaItem?, streamUrl: String? = null, token: S
         }
         activeDlnaDevice?.let { active ->
             GlassPanel {
-                Text("Now on ${active.friendlyName}", color = CinaVaultText, fontWeight = FontWeight.Black)
+                Text("Controlling ${active.friendlyName}", color = CinaVaultText, fontWeight = FontWeight.Black)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
