@@ -1,6 +1,5 @@
 package com.cinavault.android.ui
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +29,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -153,27 +153,40 @@ private fun MediaCard(
     onOpen: () -> Unit,
 ) {
     val shape = RoundedCornerShape(17.dp)
+    // Review F8: no animateContentSize on cards (layout churn while scrolling)
+    // and the gradient brushes are remembered — one allocation per card state,
+    // not one per recomposition.
+    val borderBrush = remember(item.favorite) {
+        Brush.linearGradient(
+            listOf(
+                if (item.favorite) CinaVaultSolar.copy(alpha = 0.48f) else CinaVaultCyan.copy(alpha = 0.24f),
+                CinaVaultMagenta.copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.05f),
+            ),
+        )
+    }
+    val cardBackgroundBrush = remember {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.075f),
+                CinaVaultPanel.copy(alpha = 0.94f),
+            ),
+        )
+    }
+    val overlayBrush = remember {
+        Brush.verticalGradient(
+            listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.74f)),
+        )
+    }
     Column(
         modifier = Modifier
-            .animateContentSize()
             .border(
                 width = 1.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        if (item.favorite) CinaVaultSolar.copy(alpha = 0.48f) else CinaVaultCyan.copy(alpha = 0.24f),
-                        CinaVaultMagenta.copy(alpha = 0.16f),
-                        Color.White.copy(alpha = 0.05f),
-                    ),
-                ),
+                brush = borderBrush,
                 shape = shape,
             )
             .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.075f),
-                        CinaVaultPanel.copy(alpha = 0.94f),
-                    ),
-                ),
+                cardBackgroundBrush,
                 shape,
             )
             .clip(shape)
@@ -192,11 +205,7 @@ private fun MediaCard(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.74f)),
-                        ),
-                    ),
+                    .background(overlayBrush),
             )
             Row(
                 modifier = Modifier

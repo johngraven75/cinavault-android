@@ -41,6 +41,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +72,8 @@ import com.cinavault.android.ui.theme.CinaVaultSolar
 import com.cinavault.android.ui.theme.CinaVaultText
 import com.google.android.gms.cast.framework.CastButtonFactory
 import com.google.android.gms.cast.framework.CastContext
+import com.google.android.gms.cast.framework.CastSession
+import com.google.android.gms.cast.framework.SessionManagerListener
 
 @Composable
 fun RemoteScreen(session: RemoteSession, serverInfo: ServerInfo?, statusMessage: String, onRefresh: () -> Unit) {
@@ -92,6 +95,28 @@ fun CastingScreen(selectedMedia: MediaItem?) {
     val context = LocalContext.current
     val castContext = remember { runCatching { CastContext.getSharedInstance(context) }.getOrNull() }
     var device by remember { mutableStateOf(castContext?.sessionManager?.currentCastSession?.castDevice?.friendlyName) }
+    // Review F16: the session/device used to be read once and refreshed only
+    // by a manual button. A SessionManagerListener now keeps it live.
+    DisposableEffect(castContext) {
+        val sessionManager = castContext?.sessionManager
+        val listener = object : SessionManagerListener<CastSession> {
+            private fun refresh() {
+                device = sessionManager?.currentCastSession?.castDevice?.friendlyName
+            }
+
+            override fun onSessionStarted(session: CastSession, sessionId: String) = refresh()
+            override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) = refresh()
+            override fun onSessionResuming(session: CastSession, sessionId: String) = refresh()
+            override fun onSessionEnded(session: CastSession, error: Int) = refresh()
+            override fun onSessionStarting(session: CastSession) = Unit
+            override fun onSessionStartFailed(session: CastSession, error: Int) = refresh()
+            override fun onSessionEnding(session: CastSession) = Unit
+            override fun onSessionResumeFailed(session: CastSession, error: Int) = refresh()
+            override fun onSessionSuspended(session: CastSession, reason: Int) = refresh()
+        }
+        sessionManager?.addSessionManagerListener(listener, CastSession::class.java)
+        onDispose { sessionManager?.removeSessionManagerListener(listener, CastSession::class.java) }
+    }
     ScreenColumn {
         ScreenHero("Casting Center", "Automatic Cast discovery and secure playback handoff.", Icons.Rounded.CastConnected, CinaVaultMagenta)
         GlassPanel {

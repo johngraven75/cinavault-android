@@ -10,15 +10,18 @@ import com.cinavault.android.data.CinaVaultUiState
 import com.cinavault.android.data.ControlSnapshot
 import com.cinavault.android.data.MediaItem
 import com.cinavault.android.data.RemoteSession
+import com.cinavault.android.data.smartSort
 import com.cinavault.android.network.CinaVaultApi
 import com.cinavault.android.network.CinaVaultHttpException
 import com.cinavault.android.security.SecureSessionStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class CinaVaultViewModel(application: Application) : AndroidViewModel(application) {
     private val api = CinaVaultApi()
@@ -27,7 +30,10 @@ class CinaVaultViewModel(application: Application) : AndroidViewModel(applicatio
     val state: StateFlow<CinaVaultUiState> = _state.asStateFlow()
 
     init {
-        secureSessionStore.load()?.let { session ->
+        // Review F10: session restore does KeyStore crypto (5 decrypts). It
+        // runs on Dispatchers.IO, never on the main thread at cold start.
+        viewModelScope.launch(Dispatchers.IO) {
+            val session = secureSessionStore.load() ?: return@launch
             _state.update {
                 it.copy(
                     session = session,
@@ -237,27 +243,29 @@ class CinaVaultViewModel(application: Application) : AndroidViewModel(applicatio
             _state.update {
                 it.copy(loading = true, errorMessage = null, statusMessage = status)
             }
-            runCatching { authenticate() }
-                .onSuccess { session ->
-                    secureSessionStore.save(session)
-                    _state.update {
-                        it.copy(
-                            session = session,
-                            loading = false,
-                            statusMessage = "Secure account session established",
-                        )
-                    }
-                    refresh(session)
+            val result = runCatching { authenticate() }
+            val session = result.getOrNull()
+            if (session != null) {
+                // F10: saving encrypts 5 fields against the KeyStore; keep it off main.
+                withContext(Dispatchers.IO) { secureSessionStore.save(session) }
+                _state.update {
+                    it.copy(
+                        session = session,
+                        loading = false,
+                        statusMessage = "Secure account session established",
+                    )
                 }
-                .onFailure { error ->
-                    _state.update {
-                        it.copy(
-                            loading = false,
-                            errorMessage = error.message ?: "Unable to sign in",
-                            statusMessage = "Authentication failed",
-                        )
-                    }
+                refresh(session)
+            } else {
+                val error = result.exceptionOrNull()
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        errorMessage = error?.message ?: "Unable to sign in",
+                        statusMessage = "Authentication failed",
+                    )
                 }
+            }
         }
     }
 
@@ -270,54 +278,68 @@ class CinaVaultViewModel(application: Application) : AndroidViewModel(applicatio
                     statusMessage = "Synchronizing encrypted library and controls",
                 )
             }
-            runCatching {
-                val info = async { api.loadServerInfo(session) }
-                val library = async { api.loadLibrary(session) }
-                val controls = async {
-                    runCatching { api.loadControlSnapshot(session) }
-                        .getOrElse { error ->
-                            ControlSnapshot.unavailable(
-                                error.message
-                                    ?: "The server has not enabled mobile control endpoints yet.",
-                            )
-                        }
-                }
-                Triple(info.await(), library.await(), controls.await())
-            }.onSuccess { (serverInfo, library, controls) ->
-                val sorted = if (_state.value.autopilotEnabled) {
-                    smartSort(library)
-                } else {
-                    library
-                }
-                _state.update { current ->
-                    val refreshedSelection = current.selectedMedia?.let { selected ->
-                        sorted.firstOrNull { item -> item.mediaKey == selected.mediaKey } ?: selected
+            // Review F12: each of the three calls is awaited independently, so
+            // a failure in one no longer discards the other two successes.
+            // A failed part keeps its previous value and is named in the status.
+            val infoResult = async { runCatching { api.loadServerInfo(session) } }
+            val libraryResult = async { runCatching { api.loadLibrary(session) } }
+            val controlsResult = async {
+                runCatching { api.loadControlSnapshot(session) }
+                    .getOrElse { error ->
+                        ControlSnapshot.unavailable(
+                            error.message
+                                ?: "The server has not enabled mobile control endpoints yet.",
+                        )
                     }
-                    current.copy(
-                        session = session,
-                        serverInfo = serverInfo,
-                        library = sorted,
-                        selectedMedia = refreshedSelection,
-                        controlSnapshot = controls,
-                        loading = false,
-                        refreshing = false,
-                        statusMessage = if (controls.available) {
-                            "${sorted.size} encrypted media records and controls synchronized"
-                        } else {
-                            "${sorted.size} encrypted media records synchronized; ${controls.message}"
-                        },
-                        lastRefreshEpochMillis = System.currentTimeMillis(),
-                    )
-                }
-            }.onFailure { error ->
+            }
+            val info = infoResult.await()
+            val library = libraryResult.await()
+            val controls = controlsResult.await()
+            val failedParts = buildList {
+                if (info.isFailure) add("server info")
+                if (library.isFailure) add("library")
+                if (!controls.available) add("controls")
+            }
+            if (info.isFailure && library.isFailure) {
+                // Nothing usable came back: keep the previous library on screen
+                // and report the failure (F5 persistence is still decision-gated).
                 _state.update {
                     it.copy(
                         loading = false,
                         refreshing = false,
-                        errorMessage = error.message ?: "Library synchronization failed",
+                        errorMessage = (library.exceptionOrNull() ?: info.exceptionOrNull())?.message
+                            ?: "Library synchronization failed",
                         statusMessage = "Remote synchronization needs attention",
                     )
                 }
+                return@launch
+            }
+            val sorted = library.getOrNull()?.let { items ->
+                if (_state.value.autopilotEnabled) smartSort(items) else items
+            }
+            _state.update { current ->
+                val nextLibrary = sorted ?: current.library
+                val refreshedSelection = current.selectedMedia?.let { selected ->
+                    nextLibrary.firstOrNull { item -> item.mediaKey == selected.mediaKey } ?: selected
+                }
+                val status = buildString {
+                    append("${nextLibrary.size} encrypted media records synchronized")
+                    if (controls.available) append(" and controls synchronized")
+                    if (failedParts.isNotEmpty()) {
+                        append("; still waiting on ${failedParts.joinToString(" and ")}")
+                    }
+                }
+                current.copy(
+                    session = session,
+                    serverInfo = info.getOrNull() ?: current.serverInfo,
+                    library = nextLibrary,
+                    selectedMedia = refreshedSelection,
+                    controlSnapshot = controls,
+                    loading = false,
+                    refreshing = false,
+                    statusMessage = status,
+                    lastRefreshEpochMillis = System.currentTimeMillis(),
+                )
             }
         }
     }
@@ -325,12 +347,4 @@ class CinaVaultViewModel(application: Application) : AndroidViewModel(applicatio
     private companion object {
         const val MAX_AGENT_MESSAGES = 40
     }
-
-    private fun smartSort(items: List<MediaItem>): List<MediaItem> =
-        items.sortedWith(
-            compareByDescending<MediaItem> { it.favorite }
-                .thenByDescending { it.verified }
-                .thenByDescending { it.dateAdded }
-                .thenBy { it.title.lowercase() },
-        )
 }
