@@ -337,6 +337,7 @@ private fun DestinationContent(
             selectedMedia = state.selectedMedia,
             streamUrl = state.selectedMedia?.streamUrl?.let(absoluteMediaUrl),
             token = sessionToken(),
+            artworkUrl = state.selectedMedia?.artworkUrl?.let(absoluteMediaUrl),
         )
         AppDestination.Intelligence -> IntelligenceScreen(
             library = state.library,

@@ -123,15 +123,15 @@ object DlnaProtocol {
             factory.isNamespaceAware = false
             factory.isXIncludeAware = false
             factory.isExpandEntityReferences = false
-            runCatching {
-                factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-            }
-            runCatching {
-                factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
-            }
-            runCatching {
-                factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-            }
+            // XXE hardening, set directly (not behind runCatching) so the
+            // configuration is explicit and statically visible: a DOCTYPE is
+            // rejected outright and no external entity/DTD is ever loaded.
+            // If a parser rejects any of these features the outer
+            // runCatching still fails safe (returns null).
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+            factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
             val builder = factory.newDocumentBuilder()
             val doc = builder.parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
             val device = doc.getElementsByTagName("device").item(0) as? Element ?: return null

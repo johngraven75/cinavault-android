@@ -179,7 +179,12 @@ class CastingTest {
         assertEquals("SetAVTransportURI", setUri.action)
         assertTrue(setUri.body.contains("<InstanceID>0</InstanceID>"))
         assertTrue(setUri.body.contains("https://relay/film.mkv"))
-        assertTrue(setUri.body.contains("A &lt;Film&gt; &amp; Friends"))
+        // The DIDL-Lite document is itself XML-escaped when embedded in
+        // CurrentURIMetaData, so its entities are escaped a second time:
+        // "&lt;" inside the DIDL becomes "&amp;lt;" in the SOAP body. That
+        // double escaping is correct — the renderer unescapes once to
+        // recover the DIDL document, then parses it for the title.
+        assertTrue(setUri.body.contains("A &amp;lt;Film&amp;gt; &amp;amp; Friends"))
         assertTrue(setUri.body.contains("video/x-matroska"))
         assertTrue(setUri.body.contains("DIDL-Lite"))
 

@@ -48,7 +48,7 @@ identical listener code will conflict trivially on `ControlScreens.kt`.
   never silent.
 - `ui/ControlScreens.kt`: "Find DLNA renderers" in the Casting Center,
   per-renderer "Cast here", and Pause / Stop for the active renderer.
-- `CastingTest.kt`: 13 unit tests (MIME table, customData escaping, SSDP,
+- `CastingTest.kt`: 17 unit tests (MIME table, customData escaping, SSDP,
   description parsing incl. XXE rejection, SOAP bodies, H:MM:SS, LanHttp
   loopback round-trip + non-LAN refusal + chunked parsing).
 
@@ -102,7 +102,7 @@ What is still missing, and is a server decision (not guessed here):
 
 - `python3 scripts/verify_project.py` — must pass (exit 0); the script now
   also asserts the new casting files' invariants.
-- `CastingTest` — 13 unit tests, run by CI (`testDebugUnitTest`).
+- `CastingTest` — 17 unit tests, run by CI (`testDebugUnitTest`).
 - Brace/paren balance checked on every changed file before pushing.
 - No kotlinc/java in this sandbox and Gradle does not run here, so the
   compile + lint gate is CI on the PR (`lintDebug` + `testDebugUnitTest` +

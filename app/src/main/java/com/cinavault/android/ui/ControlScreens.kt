@@ -103,7 +103,7 @@ fun RemoteScreen(session: RemoteSession, serverInfo: ServerInfo?, statusMessage:
 }
 
 @Composable
-fun CastingScreen(selectedMedia: MediaItem?, streamUrl: String? = null, token: String? = null) {
+fun CastingScreen(selectedMedia: MediaItem?, streamUrl: String? = null, token: String? = null, artworkUrl: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val castContext = remember { runCatching { CastContext.getSharedInstance(context) }.getOrNull() }
@@ -159,7 +159,10 @@ fun CastingScreen(selectedMedia: MediaItem?, streamUrl: String? = null, token: S
                             media = selectedMedia,
                             streamUrl = streamUrl,
                             token = token,
-                            artworkUrl = selectedMedia.artworkUrl,
+                            // The receiver fetches artwork itself, so it
+                            // needs the absolute URL, not the relative
+                            // server path (CodeAnt review on PR #32).
+                            artworkUrl = artworkUrl,
                         ) { _, message -> castStatus = message }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CinaVaultMagenta),
