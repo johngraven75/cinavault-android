@@ -347,6 +347,7 @@ private fun streamCache(context: android.content.Context): SimpleCache {
 
 private object StreamCacheHolder {
     @Volatile
+    @OptIn(UnstableApi::class)
     private var cache: SimpleCache? = null
 
     @OptIn(UnstableApi::class)
