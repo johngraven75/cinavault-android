@@ -22,3 +22,14 @@ The `Android v1.0.3 Pre-Beta Build 103 Installable TEST APK` workflow publishes 
 labeled debug-signed prerelease APK, SHA-256 checksum, and install notes. This TEST
 package uses the `.debug` application id so it cannot be confused with or replace
 the production-signed app.
+
+## Current status (2026-12-01)
+
+- The app version remains **v1.0.3 Pre-Beta Build 103**
+  (`versionName 1.0.3`, `versionCode 1003` in `app/build.gradle.kts`).
+- Merged to `main`: the performance pass (PR #31) — artwork caching,
+  faster search and sort, player error recovery, and deferred startup
+  work.
+- In progress: DLNA discovery/playback and Chromecast hardening are
+  implemented in open PR #32. Its CI is currently failing and it is not
+  merged; casting is therefore not yet part of the build on `main`.
