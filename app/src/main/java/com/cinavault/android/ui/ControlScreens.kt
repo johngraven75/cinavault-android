@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.EnhancedEncryption
@@ -26,15 +27,19 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -45,6 +50,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,10 +64,16 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.mediarouter.app.MediaRouteButton
 import com.cinavault.android.BuildConfig
+import com.cinavault.android.cast.CastMedia
+import com.cinavault.android.cast.CastPlayer
+import com.cinavault.android.cast.dlna.DlnaController
+import com.cinavault.android.cast.dlna.DlnaDevice
+import com.cinavault.android.cast.dlna.DlnaDiscovery
 import com.cinavault.android.data.AgentUiState
 import com.cinavault.android.data.MediaItem
 import com.cinavault.android.data.RemoteSession
 import com.cinavault.android.data.ServerInfo
+import kotlinx.coroutines.launch
 import com.cinavault.android.ui.theme.CinaVaultCyan
 import com.cinavault.android.ui.theme.CinaVaultEmerald
 import com.cinavault.android.ui.theme.CinaVaultMagenta
@@ -91,9 +103,20 @@ fun RemoteScreen(session: RemoteSession, serverInfo: ServerInfo?, statusMessage:
 }
 
 @Composable
-fun CastingScreen(selectedMedia: MediaItem?) {
+fun CastingScreen(selectedMedia: MediaItem?, streamUrl: String? = null, token: String? = null, artworkUrl: String? = null) {
     val context = LocalContext.current
     val castContext = remember { runCatching { CastContext.getSharedInstance(context) }.getOrNull() }
+    val scope = rememberCoroutineScope()
+    var castStatus by remember { mutableStateOf<String?>(null) }
+    // DLNA (review F15): SSDP discovery + AVTransport playback to renderers
+    // on the local network. See docs/casting.md for the protocol and the
+    // server-side auth follow-up.
+    val dlnaDiscovery = remember { DlnaDiscovery(context) }
+    val dlnaController = remember { DlnaController() }
+    var dlnaDevices by remember { mutableStateOf<List<DlnaDevice>>(emptyList()) }
+    var dlnaScanning by remember { mutableStateOf(false) }
+    var dlnaStatus by remember { mutableStateOf<String?>(null) }
+    var activeDlnaDevice by remember { mutableStateOf<DlnaDevice?>(null) }
     var device by remember { mutableStateOf(castContext?.sessionManager?.currentCastSession?.castDevice?.friendlyName) }
     // Review F16: the session/device used to be read once and refreshed only
     // by a manual button. A SessionManagerListener now keeps it live.
@@ -127,8 +150,141 @@ fun CastingScreen(selectedMedia: MediaItem?) {
                     Text(selectedMedia?.title ?: "No media selected", color = CinaVaultMuted, fontSize = 12.sp)
                 }
             }
+            if (selectedMedia != null && !streamUrl.isNullOrBlank()) {
+                Button(
+                    onClick = {
+                        CastPlayer.loadMedia(
+                            context = context,
+                            media = selectedMedia,
+                            streamUrl = streamUrl,
+                            token = token,
+                            // The receiver fetches artwork itself, so it
+                            // needs the absolute URL, not the relative
+                            // server path (CodeAnt review on PR #32).
+                            artworkUrl = artworkUrl,
+                        ) { _, message -> castStatus = message }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CinaVaultMagenta),
+                ) {
+                    Icon(Icons.Rounded.Cast, null)
+                    Text("  Cast now to ${device ?: "receiver"}", fontWeight = FontWeight.Black)
+                }
+            }
+            castStatus?.let { Text(it, color = CinaVaultMuted, fontSize = 12.sp) }
         }
         FilledTonalButton(onClick = { device = castContext?.sessionManager?.currentCastSession?.castDevice?.friendlyName }) { Icon(Icons.Rounded.Refresh, null); Text("  Refresh Cast session") }
+
+        GlassPanel {
+            Text("DLNA renderers", color = CinaVaultText, fontSize = 19.sp, fontWeight = FontWeight.Black)
+            Text(
+                "Discovers TVs and speakers on this Wi-Fi network (SSDP) and plays the selected title on them (DLNA AVTransport).",
+                color = CinaVaultMuted,
+                fontSize = 12.sp,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalButton(
+                    onClick = {
+                        dlnaScanning = true
+                        dlnaStatus = null
+                        scope.launch {
+                            runCatching { dlnaDiscovery.discover() }
+                                .onSuccess { found ->
+                                    dlnaDevices = found
+                                    dlnaStatus = if (found.isEmpty()) {
+                                        "No DLNA renderers found on this network."
+                                    } else {
+                                        "${found.size} renderer(s) found."
+                                    }
+                                }
+                                .onFailure { error ->
+                                    dlnaStatus = "DLNA discovery failed: ${error.message ?: "unknown error"}"
+                                }
+                            dlnaScanning = false
+                        }
+                    },
+                    enabled = !dlnaScanning,
+                ) {
+                    Icon(Icons.Rounded.Search, null)
+                    Text(if (dlnaScanning) "  Scanning…" else "  Find DLNA renderers")
+                }
+                if (dlnaScanning) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp).padding(start = 10.dp), strokeWidth = 2.dp)
+                }
+            }
+            dlnaStatus?.let { Text(it, color = CinaVaultMuted, fontSize = 12.sp) }
+            Text(
+                "DLNA renderers fetch the stream themselves. CinaVault streams are authenticated, so a renderer can only play once the server issues signed cast URLs — until then discovery and transport are ready and a refused load is reported here. See docs/casting.md.",
+                color = CinaVaultMuted,
+                fontSize = 11.sp,
+            )
+        }
+        dlnaDevices.forEach { renderer ->
+            GlassPanel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Tv, null, tint = CinaVaultCyan)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(renderer.friendlyName, color = CinaVaultText, fontWeight = FontWeight.Black)
+                        val detail = listOfNotNull(renderer.modelName, renderer.manufacturer)
+                            .joinToString(" · ")
+                        if (detail.isNotBlank()) Text(detail, color = CinaVaultMuted, fontSize = 11.sp)
+                    }
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                if (selectedMedia == null || streamUrl.isNullOrBlank()) {
+                                    dlnaStatus = "Select media in the library first."
+                                    return@launch
+                                }
+                                dlnaStatus = "Starting ${selectedMedia.title} on ${renderer.friendlyName}…"
+                                val mime = CastMedia.mimeTypeFor(selectedMedia.mediaType, selectedMedia.codec, streamUrl)
+                                dlnaController.play(renderer, streamUrl, selectedMedia.title, mime)
+                                    .onSuccess {
+                                        activeDlnaDevice = renderer
+                                        dlnaStatus = "Play command sent to ${renderer.friendlyName}."
+                                    }
+                                    .onFailure { error ->
+                                        dlnaStatus = "DLNA play failed: ${error.message ?: "renderer refused the load"}"
+                                    }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = CinaVaultMagenta),
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null)
+                        Text("  Cast here")
+                    }
+                }
+            }
+        }
+        activeDlnaDevice?.let { active ->
+            GlassPanel {
+                Text("Controlling ${active.friendlyName}", color = CinaVaultText, fontWeight = FontWeight.Black)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                dlnaController.pause(active)
+                                    .onFailure { error -> dlnaStatus = "DLNA pause failed: ${error.message}" }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Icon(Icons.Rounded.Pause, null); Text("  Pause") }
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                dlnaController.stop(active)
+                                    .onSuccess {
+                                        activeDlnaDevice = null
+                                        dlnaStatus = "Stopped on ${active.friendlyName}."
+                                    }
+                                    .onFailure { error -> dlnaStatus = "DLNA stop failed: ${error.message}" }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C2340)),
+                    ) { Icon(Icons.Rounded.Stop, null); Text("  Stop") }
+                }
+            }
+        }
     }
 }
 
