@@ -144,7 +144,7 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: Number(process.env.RELEASE_MONITOR_ISSUE),
-              body: `Android v1.0.3 Pre-Beta Build 103 production publication succeeded. Release: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/releases/tag/v2.1.7-android`
+              body: `Android v2.1.7 Beta 7 Build 219 production publication succeeded. Release: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/releases/tag/v2.1.7-android`
             });
       - name: Report release failure
         if: failure()
@@ -155,5 +155,5 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: Number(process.env.RELEASE_MONITOR_ISSUE),
-              body: `Android v1.0.3 Pre-Beta Build 103 production release failed. Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+              body: `Android v2.1.7 Beta 7 Build 219 production release failed. Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
             });
