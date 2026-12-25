@@ -29,6 +29,14 @@ class CinaVaultHttpException(
 ) : IllegalStateException("CinaVault server returned HTTP $status: $serverMessage")
 
 class CinaVaultApi {
+    // Review F11: in-memory conditional-GET state for the two safe GETs.
+    // Held in memory only — authenticated payloads are never written to a
+    // disk HTTP cache. A server that sends no ETag simply re-downloads.
+    private var serverInfoEtag: String? = null
+    private var serverInfoBody: String? = null
+    private var libraryEtag: String? = null
+    private var libraryItems: List<MediaItem>? = null
+
     suspend fun loginWithPassword(
         endpoint: String,
         email: String,
@@ -71,15 +79,18 @@ class CinaVaultApi {
 
     suspend fun loadServerInfo(session: RemoteSession): ServerInfo =
         withContext(Dispatchers.IO) {
-            val json = JSONObject(
-                requestText(
-                    endpoint = session.endpoint,
-                    path = "/api/server/info",
-                    method = "GET",
-                    body = null,
-                    token = session.token,
-                ),
-            )
+            // Review F11: conditional GET — a 304 reuses the last body instead
+            // of re-downloading the info JSON on every refresh.
+            val body = when (val result = requestConditional(session.endpoint, "/api/server/info", session.token, serverInfoEtag)) {
+                is ConditionalResult.Fresh -> {
+                    serverInfoEtag = result.etag
+                    serverInfoBody = result.body
+                    result.body
+                }
+                ConditionalResult.NotModified -> serverInfoBody
+                    ?: throw IllegalStateException("Server info changed without a cached copy")
+            }
+            val json = JSONObject(body)
             ServerInfo(
                 name = json.requiredString("name"),
                 product = json.requiredString("product"),
@@ -97,20 +108,150 @@ class CinaVaultApi {
 
     suspend fun loadLibrary(session: RemoteSession): List<MediaItem> =
         withContext(Dispatchers.IO) {
-            val array = JSONArray(
-                requestText(
-                    endpoint = session.endpoint,
-                    path = "/api/library",
-                    method = "GET",
-                    body = null,
-                    token = session.token,
-                ),
-            )
-            buildList {
-                for (index in 0 until array.length()) {
-                    add(parseMediaItem(array.getJSONObject(index)))
-                }
+            // Review F11 + F17: conditional GET (304 reuses the last list) and
+            // a streaming JsonReader parse — the response is never held as a
+            // whole String plus a JSONArray tree plus the item list.
+            val connection = openConnection(session.endpoint, "/api/library", "GET", session.token, cacheable = true)
+            libraryEtag?.let { connection.setRequestProperty("If-None-Match", it) }
+            val status = connection.responseCode
+            if (status == 304) {
+                return@withContext libraryItems
+                    ?: throw IllegalStateException("Library changed without a cached copy")
             }
+            if (status !in 200..299) {
+                val message = connection.errorStream?.readBytes()?.toString(Charsets.UTF_8).orEmpty()
+                    .ifBlank { connection.responseMessage.orEmpty() }
+                throw CinaVaultHttpException(status, message)
+            }
+            val items = connection.inputStream.use { stream ->
+                parseLibraryStream(android.util.JsonReader(stream.reader(Charsets.UTF_8)))
+            }
+            libraryEtag = connection.getHeaderField("ETag")
+            libraryItems = items
+            items
+        }
+
+    /** Streaming parse of the `/api/library` JSON array, one item at a time. */
+    private fun parseLibraryStream(reader: android.util.JsonReader): List<MediaItem> {
+        val items = ArrayList<MediaItem>()
+        reader.beginArray()
+        while (reader.hasNext()) {
+            items += parseMediaItem(reader)
+        }
+        reader.endArray()
+        return items
+    }
+
+    private fun parseMediaItem(reader: android.util.JsonReader): MediaItem {
+        var mediaKey = ""
+        var title = "Untitled"
+        var mediaType = "video"
+        var year: Int? = null
+        var rating: Double? = null
+        var overview: String? = null
+        var genre: String? = null
+        var duration: Long? = null
+        var fileSize: Long? = null
+        var resolution: String? = null
+        var codec: String? = null
+        var verified = false
+        var watched = false
+        var favorite = false
+        var dateAdded = ""
+        var lastPlayed: String? = null
+        var tmdbId: String? = null
+        var imdbId: String? = null
+        var artworkUrl: String? = null
+        var streamUrl = ""
+        reader.beginObject()
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "mediaKey" -> mediaKey = reader.nextStringOrNull().orEmpty()
+                "title" -> title = reader.nextStringOrNull() ?: "Untitled"
+                "mediaType" -> mediaType = reader.nextStringOrNull() ?: "video"
+                "year" -> year = reader.nextIntOrNull()
+                "rating" -> rating = reader.nextDoubleOrNull()
+                "overview" -> overview = reader.nextStringOrNull()
+                "genre" -> genre = reader.nextStringOrNull()
+                "duration" -> duration = reader.nextLongOrNull()
+                "fileSize" -> fileSize = reader.nextLongOrNull()
+                "resolution" -> resolution = reader.nextStringOrNull()
+                "codec" -> codec = reader.nextStringOrNull()
+                "verified" -> verified = reader.nextBooleanOrFalse()
+                "watched" -> watched = reader.nextBooleanOrFalse()
+                "favorite" -> favorite = reader.nextBooleanOrFalse()
+                "dateAdded" -> dateAdded = reader.nextStringOrNull().orEmpty()
+                "lastPlayed" -> lastPlayed = reader.nextStringOrNull()
+                "tmdbId" -> tmdbId = reader.nextStringOrNull()
+                "imdbId" -> imdbId = reader.nextStringOrNull()
+                "artworkUrl" -> artworkUrl = reader.nextStringOrNull()
+                "streamUrl" -> streamUrl = reader.nextStringOrNull().orEmpty()
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+        return MediaItem(
+            mediaKey = mediaKey,
+            title = title,
+            mediaType = mediaType,
+            year = year,
+            rating = rating,
+            overview = overview,
+            genre = genre,
+            duration = duration,
+            fileSize = fileSize,
+            resolution = resolution,
+            codec = codec,
+            verified = verified,
+            watched = watched,
+            favorite = favorite,
+            dateAdded = dateAdded,
+            lastPlayed = lastPlayed,
+            tmdbId = tmdbId,
+            imdbId = imdbId,
+            artworkUrl = artworkUrl,
+            streamUrl = streamUrl,
+        )
+    }
+
+    private fun android.util.JsonReader.nextStringOrNull(): String? =
+        if (peek() == android.util.JsonToken.NULL) {
+            nextNull()
+            null
+        } else {
+            nextString().takeIf(String::isNotBlank)
+        }
+
+    private fun android.util.JsonReader.nextIntOrNull(): Int? =
+        if (peek() == android.util.JsonToken.NULL) {
+            nextNull()
+            null
+        } else {
+            nextInt()
+        }
+
+    private fun android.util.JsonReader.nextLongOrNull(): Long? =
+        if (peek() == android.util.JsonToken.NULL) {
+            nextNull()
+            null
+        } else {
+            nextLong()
+        }
+
+    private fun android.util.JsonReader.nextDoubleOrNull(): Double? =
+        if (peek() == android.util.JsonToken.NULL) {
+            nextNull()
+            null
+        } else {
+            nextDouble()
+        }
+
+    private fun android.util.JsonReader.nextBooleanOrFalse(): Boolean =
+        if (peek() == android.util.JsonToken.NULL) {
+            nextNull()
+            false
+        } else {
+            nextBoolean()
         }
 
     suspend fun loadControlSnapshot(session: RemoteSession): ControlSnapshot =
@@ -230,29 +371,6 @@ class CinaVaultApi {
         )
     }
 
-    private fun parseMediaItem(json: JSONObject): MediaItem = MediaItem(
-        mediaKey = json.optString("mediaKey"),
-        title = json.optString("title", "Untitled"),
-        mediaType = json.optString("mediaType", "video"),
-        year = json.nullableInt("year"),
-        rating = json.nullableDouble("rating"),
-        overview = json.nullableString("overview"),
-        genre = json.nullableString("genre"),
-        duration = json.nullableLong("duration"),
-        fileSize = json.nullableLong("fileSize"),
-        resolution = json.nullableString("resolution"),
-        codec = json.nullableString("codec"),
-        verified = json.optBoolean("verified", false),
-        watched = json.optBoolean("watched", false),
-        favorite = json.optBoolean("favorite", false),
-        dateAdded = json.optString("dateAdded"),
-        lastPlayed = json.nullableString("lastPlayed"),
-        tmdbId = json.nullableString("tmdbId"),
-        imdbId = json.nullableString("imdbId"),
-        artworkUrl = json.nullableString("artworkUrl"),
-        streamUrl = json.optString("streamUrl"),
-    )
-
     private fun parseControlSnapshot(json: JSONObject): ControlSnapshot {
         val sectionsObject = json.optJSONObject("sections") ?: JSONObject()
         val sections = buildMap {
@@ -314,6 +432,7 @@ class CinaVaultApi {
         path: String,
         method: String,
         token: String?,
+        cacheable: Boolean = false,
     ): HttpsURLConnection {
         val url = URL(resolveUrl(endpoint, path))
         require(url.protocol.equals("https", ignoreCase = true)) {
@@ -323,14 +442,38 @@ class CinaVaultApi {
             requestMethod = method
             connectTimeout = 15_000
             readTimeout = DEFAULT_READ_TIMEOUT_MILLIS
-            useCaches = false
+            // Review F11: the two safe GETs (/api/library, /api/server/info)
+            // use conditional requests with an in-memory ETag cache instead of
+            // re-downloading on every refresh. Everything else — auth POSTs,
+            // control actions, media bytes — stays no-store, and no
+            // authenticated payload is ever written to a disk HTTP cache.
+            useCaches = cacheable
             instanceFollowRedirects = false
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("Cache-Control", "no-store")
+            if (!cacheable) setRequestProperty("Cache-Control", "no-store")
             token?.takeIf(String::isNotBlank)?.let { value ->
                 setRequestProperty("Authorization", "Bearer $value")
             }
         }
+    }
+
+    /** Conditional GET result for the two cacheable endpoints (review F11). */
+    private sealed interface ConditionalResult {
+        data class Fresh(val body: String, val etag: String?) : ConditionalResult
+        data object NotModified : ConditionalResult
+    }
+
+    private fun requestConditional(
+        endpoint: String,
+        path: String,
+        token: String?,
+        etag: String?,
+    ): ConditionalResult {
+        val connection = openConnection(endpoint, path, "GET", token, cacheable = true)
+        etag?.let { connection.setRequestProperty("If-None-Match", it) }
+        if (connection.responseCode == 304) return ConditionalResult.NotModified
+        val bytes = connection.readResponse()
+        return ConditionalResult.Fresh(bytes.toString(Charsets.UTF_8), connection.getHeaderField("ETag"))
     }
 
     private fun HttpsURLConnection.readResponse(): ByteArray {
@@ -414,18 +557,6 @@ class CinaVaultApi {
     private fun JSONObject.requiredString(key: String): String =
         optString(key).trim().takeIf(String::isNotEmpty)
             ?: throw IllegalStateException("CinaVault server response is missing $key")
-
-    private fun JSONObject.nullableString(key: String): String? =
-        if (isNull(key)) null else optString(key).takeIf(String::isNotBlank)
-
-    private fun JSONObject.nullableInt(key: String): Int? =
-        if (isNull(key)) null else optInt(key)
-
-    private fun JSONObject.nullableLong(key: String): Long? =
-        if (isNull(key)) null else optLong(key)
-
-    private fun JSONObject.nullableDouble(key: String): Double? =
-        if (isNull(key)) null else optDouble(key)
 
     private companion object {
         const val DEFAULT_READ_TIMEOUT_MILLIS = 45_000

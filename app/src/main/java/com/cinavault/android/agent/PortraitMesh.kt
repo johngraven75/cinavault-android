@@ -37,10 +37,13 @@ class PortraitMesh(
     /** Fills [out] (2 floats per vertex) with pixel positions on a width x height photo. */
     fun vertices(pose: PortraitPose, width: Float, height: Float, out: FloatArray) {
         require(out.size >= vertexCount * 2) { "vertex buffer too small" }
+        // Review F14: the pose trig is computed once per frame, not once per
+        // vertex (1089 sin/cos calls per frame before).
+        val trig = PortraitMath.poseTrig(pose)
         for (index in 0 until vertexCount) {
             val u = (index % (cols + 1)).toDouble() / cols
             val v = (index / (cols + 1)).toDouble() / rows
-            val point = PortraitMath.deform(frame, weights[index], u, v, pose, aspect)
+            val point = PortraitMath.deform(frame, weights[index], u, v, pose, aspect, trig)
             out[index * 2] = (point.x * width).toFloat()
             out[index * 2 + 1] = (point.y * height).toFloat()
         }

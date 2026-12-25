@@ -60,7 +60,13 @@ class SecureSessionStore(context: Context) {
         }.getOrNull()
     }
 
-    private fun secretKey(): SecretKey {
+    // Review F10: the KeyStore was re-loaded on every encrypt/decrypt (5x per
+    // session load). The key is loaded once and cached for the store's life.
+    private val cachedSecretKey: SecretKey by lazy { loadOrCreateSecretKey() }
+
+    private fun secretKey(): SecretKey = cachedSecretKey
+
+    private fun loadOrCreateSecretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
 

@@ -67,7 +67,9 @@ fun LoginScreen(
     )
 
     Box(Modifier.fillMaxSize()) {
-        ExperienceBackdrop()
+        // Login is the hero screen: the one place the backdrop may animate
+        // (still suppressed when reduce-motion is on — see ExperienceBackdrop).
+        ExperienceBackdrop(animated = true)
         Column(
             modifier = Modifier
                 .fillMaxSize()
