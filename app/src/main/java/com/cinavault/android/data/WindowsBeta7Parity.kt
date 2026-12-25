@@ -45,163 +45,35 @@ object WindowsBeta7Parity {
             "otherwise for that change. Nothing counts as green until ALL OS " +
             "versions are greenlit through publish and release."
 
-    private fun feature(id: String, windowsFeature: String, androidStatus: AndroidParityStatus, note: String) = WindowsBeta7Feature(id, windowsFeature, androidStatus, note)
+    private val FEATURE_TABLE = """
+        library-remote-browsing | Library browsing with authenticated artwork and streaming | VIA_SERVER | Android browses the server library over HTTPS with opaque media keys and authenticated artwork and byte-range streams; it does not own the library database.
+        player-and-casting | Media playback and casting | IMPLEMENTED | Media3 ExoPlayer playback with a background media session service and Google Cast discovery and playback handoff.
+        metadata-and-poster-refresh | Metadata and poster refresh on media cards | VIA_SERVER | Enrichment runs on the Windows server; Android refreshes visible cards through stable media-key reconciliation. There is no local enrichment engine on Android.
+        vision-id-verification | Vision ID poster and metadata verification with automatic autopilot (Beta 7) | VIA_SERVER | Verification and the autopilot run on the server. Android only displays the verified state the server reports for each item; it runs no vision model locally.
+        card-match-unmatch-lookup | 3-dot card menu: Match, Unmatch, Lookup | NOT_IMPLEMENTED | LEFT BEHIND: no card dropdown menu exists in the Android codebase, so Match, Unmatch and Lookup cannot be run from an Android media card. Windows offers them in CardCornerMenu.
+        background-ai-enrichment | Background AI enrichment and AI Autopilot | VIA_SERVER | Enrichment and autopilot run on the server; Android shows the agent panel and runs a server action only when the control snapshot reports it as enabled.
+        adult-poster-metadata-automation | Adult poster and metadata automation | NOT_IMPLEMENTED | LEFT BEHIND: adult provider asset files are bundled but no Android code references them to run local automation; any automation today is server-side only.
+        adult-first-launch-defaults | First-launch adult metadata defaults: ThePornDB and StashDB only (Beta 7) | VIA_SERVER | The default is a property of the Windows server's first launch, so a fresh server paired with this client already carries it. Android itself has no provider setup flow.
+        vault-encryption | App vault encryption: passphrase, XChaCha20-Poly1305, Argon2id | NOT_IMPLEMENTED | LEFT BEHIND: no passphrase gate, XChaCha20-Poly1305 or Argon2id exists on Android. SecureSessionStore is AndroidKeyStore AES-GCM session storage only and is not a vault; it must not be described as vault encryption. The Beta 6 vault-unlock freeze fix is a Windows-internal change with no Android counterpart.
+        wireguard-vpn | WireGuard VPN install and profiles | NOT_IMPLEMENTED | LEFT BEHIND: no WireGuard code, profile store or VPN service exists on Android. This is the Windows server's own VPN feature; the separate Tailscale connection path below is the phone-side tunnel and does not replace it.
+        google-drive | Google Drive OAuth and listing | NOT_IMPLEMENTED | LEFT BEHIND: no Google Drive OAuth or listing code exists on Android. On Windows, Drive listing and ingestion remain a follow-up even after the OAuth work.
+        adult-gating-store-safe | Adult-provider gating and store-safe mode | NOT_IMPLEMENTED | LEFT BEHIND: Android has no store-safe edition gate. Its shared contract requires every metadata provider to remain enabled, and bundled adult provider assets are marked enabled with no gate found in Android code.
+        redesign-shell-and-home | Six-phase redesign: plain-language shell, streaming Home, one design system (Beta 7) | PLATFORM_LIMITATION | The redesign is a Windows-frontend change. Android implements the same visual contract in its own native Compose shell (plain-language destinations, discovery home, larger poster cards); there is no shared frontend code to port. The Phase 7 skin below is the part of the new look that does carry over.
+        phase7-skin-themes | Phase 7 skin: Aurum Noir default, Neon Dynasty and Aurora Royale selectable | IMPLEMENTED | Ported in this build: the three Phase 7 palettes are Compose skins in CinaVaultTheme.kt, Aurum Noir is the default, the other two are selectable in Settings and persisted, and the deep-rounded shape language ships with them. Screens that still reference the legacy default-skin tokens directly are a recorded follow-on; the skin is not claimed pixel-identical to Windows.
+        tailscale-connectivity | Tailscale connection path to the server (owner-directed Android addition, 2026-12-25) | IMPLEMENTED | Implemented in this build, scoped honestly: the app accepts the server's tailnet address (100.64.0.0/10 or a MagicDNS *.ts.net name) as a first-class endpoint and connects while the phone's own Tailscale VPN is up. The app does NOT embed a tunnel: there is no tsnet runtime in this codebase, and plain http is accepted only for tailnet hosts, never for the public internet.
+        server-core-local | Local server core runtime | PLATFORM_LIMITATION | Android is a remote client by design and does not run the Windows server runtime. Server administration is represented by authenticated control snapshot and action views, which show an action only when the server confirms support.
+        other-destinations-remote-controls | Downloads, Live TV, Security, Cloud and NAS, Extensions, Settings destinations | VIA_SERVER | These destinations exist as generic server control screens on Android, not as local implementations of the Windows tabs.
+        """.trimIndent()
 
-    val FEATURES: List<WindowsBeta7Feature> = listOf(
-        feature(
-            id = "library-remote-browsing",
-            windowsFeature = "Library browsing with authenticated artwork and streaming",
-            androidStatus = AndroidParityStatus.VIA_SERVER,
-            note = "Android browses the server library over HTTPS with opaque " +
-                "media keys and authenticated artwork and byte-range streams; " +
-                "it does not own the library database.",
-        ),
-        feature(
-            id = "player-and-casting",
-            windowsFeature = "Media playback and casting",
-            androidStatus = AndroidParityStatus.IMPLEMENTED,
-            note = "Media3 ExoPlayer playback with a background media session " +
-                "service and Google Cast discovery and playback handoff.",
-        ),
-        feature(
-            id = "metadata-and-poster-refresh",
-            windowsFeature = "Metadata and poster refresh on media cards",
-            androidStatus = AndroidParityStatus.VIA_SERVER,
-            note = "Enrichment runs on the Windows server; Android refreshes " +
-                "visible cards through stable media-key reconciliation. " +
-                "There is no local enrichment engine on Android.",
-        ),
-        feature(
-            id = "vision-id-verification",
-            windowsFeature = "Vision ID poster and metadata verification with automatic autopilot (Beta 7)",
-            androidStatus = AndroidParityStatus.VIA_SERVER,
-            note = "Verification and the autopilot run on the server. Android " +
-                "only displays the verified state the server reports for " +
-                "each item; it runs no vision model locally.",
-        ),
-        feature(
-            id = "card-match-unmatch-lookup",
-            windowsFeature = "3-dot card menu: Match, Unmatch, Lookup",
-            androidStatus = AndroidParityStatus.NOT_IMPLEMENTED,
-            note = "LEFT BEHIND: no card dropdown menu exists in the Android " +
-                "codebase, so Match, Unmatch and Lookup cannot be run from " +
-                "an Android media card. Windows offers them in CardCornerMenu.",
-        ),
-        feature(
-            id = "background-ai-enrichment",
-            windowsFeature = "Background AI enrichment and AI Autopilot",
-            androidStatus = AndroidParityStatus.VIA_SERVER,
-            note = "Enrichment and autopilot run on the server; Android shows " +
-                "the agent panel and runs a server action only when the " +
-                "control snapshot reports it as enabled.",
-        ),
-        feature(
-            id = "adult-poster-metadata-automation",
-            windowsFeature = "Adult poster and metadata automation",
-            androidStatus = AndroidParityStatus.NOT_IMPLEMENTED,
-            note = "LEFT BEHIND: adult provider asset files are bundled but " +
-                "no Android code references them to run local automation; " +
-                "any automation today is server-side only.",
-        ),
-        feature(
-            id = "adult-first-launch-defaults",
-            windowsFeature = "First-launch adult metadata defaults: ThePornDB and StashDB only (Beta 7)",
-            androidStatus = AndroidParityStatus.VIA_SERVER,
-            note = "The default is a property of the Windows server's first " +
-                "launch, so a fresh server paired with this client already " +
-                "carries it. Android itself has no provider setup flow.",
-        ),
-        feature(
-            id = "vault-encryption",
-            windowsFeature = "App vault encryption: passphrase, XChaCha20-Poly1305, Argon2id",
-            androidStatus = AndroidParityStatus.NOT_IMPLEMENTED,
-            note = "LEFT BEHIND: no passphrase gate, XChaCha20-Poly1305 or " +
-                "Argon2id exists on Android. SecureSessionStore is " +
-                "AndroidKeyStore AES-GCM session storage only and is not " +
-                "a vault; it must not be described as vault encryption. " +
-                "The Beta 6 vault-unlock freeze fix is a Windows-internal " +
-                "change with no Android counterpart.",
-        ),
-        feature(
-            id = "wireguard-vpn",
-            windowsFeature = "WireGuard VPN install and profiles",
-            androidStatus = AndroidParityStatus.NOT_IMPLEMENTED,
-            note = "LEFT BEHIND: no WireGuard code, profile store or VPN " +
-                "service exists on Android. This is the Windows server's " +
-                "own VPN feature; the separate Tailscale connection path " +
-                "below is the phone-side tunnel and does not replace it.",
-        ),
-        feature(
-            id = "google-drive",
-            windowsFeature = "Google Drive OAuth and listing",
-            androidStatus = AndroidParityStatus.NOT_IMPLEMENTED,
-            note = "LEFT BEHIND: no Google Drive OAuth or listing code " +
-                "exists on Android. On Windows, Drive listing and " +
-                "ingestion remain a follow-up even after the OAuth work.",
-        ),
-        feature(
-            id = "adult-gating-store-safe",
-            windowsFeature = "Adult-provider gating and store-safe mode",
-            androidStatus = AndroidParityStatus.NOT_IMPLEMENTED,
-            note = "LEFT BEHIND: Android has no store-safe edition gate. " +
-                "Its shared contract requires every metadata provider to " +
-                "remain enabled, and bundled adult provider assets are " +
-                "marked enabled with no gate found in Android code.",
-        ),
-        feature(
-            id = "redesign-shell-and-home",
-            windowsFeature = "Six-phase redesign: plain-language shell, streaming Home, one design system (Beta 7)",
-            androidStatus = AndroidParityStatus.PLATFORM_LIMITATION,
-            note = "The redesign is a Windows-frontend change. Android " +
-                "implements the same visual contract in its own native " +
-                "Compose shell (plain-language destinations, discovery " +
-                "home, larger poster cards); there is no shared frontend " +
-                "code to port. The Phase 7 skin below is the part of the " +
-                "new look that does carry over.",
-        ),
-        feature(
-            id = "phase7-skin-themes",
-            windowsFeature = "Phase 7 skin: Aurum Noir default, Neon Dynasty and Aurora Royale selectable",
-            androidStatus = AndroidParityStatus.IMPLEMENTED,
-            note = "Ported in this build: the three Phase 7 palettes are " +
-                "Compose skins in CinaVaultTheme.kt, Aurum Noir is the " +
-                "default, the other two are selectable in Settings and " +
-                "persisted, and the deep-rounded shape language ships " +
-                "with them. Screens that still reference the legacy " +
-                "default-skin tokens directly are a recorded follow-on; " +
-                "the skin is not claimed pixel-identical to Windows.",
-        ),
-        feature(
-            id = "tailscale-connectivity",
-            windowsFeature = "Tailscale connection path to the server (owner-directed Android addition, 2026-12-25)",
-            androidStatus = AndroidParityStatus.IMPLEMENTED,
-            note = "Implemented in this build, scoped honestly: the app " +
-                "accepts the server's tailnet address (100.64.0.0/10 or " +
-                "a MagicDNS *.ts.net name) as a first-class endpoint and " +
-                "connects while the phone's own Tailscale VPN is up. " +
-                "The app does NOT embed a tunnel: there is no tsnet " +
-                "runtime in this codebase, and plain http is accepted " +
-                "only for tailnet hosts, never for the public internet.",
-        ),
-        feature(
-            id = "server-core-local",
-            windowsFeature = "Local server core runtime",
-            androidStatus = AndroidParityStatus.PLATFORM_LIMITATION,
-            note = "Android is a remote client by design and does not run " +
-                "the Windows server runtime. Server administration is " +
-                "represented by authenticated control snapshot and action " +
-                "views, which show an action only when the server " +
-                "confirms support.",
-        ),
-        feature(
-            id = "other-destinations-remote-controls",
-            windowsFeature = "Downloads, Live TV, Security, Cloud and NAS, Extensions, Settings destinations",
-            androidStatus = AndroidParityStatus.VIA_SERVER,
-            note = "These destinations exist as generic server control " +
-                "screens on Android, not as local implementations of the " +
-                "Windows tabs.",
-        ),
-    )
+    val FEATURES: List<WindowsBeta7Feature> = parseFeatures()
+
+    private fun parseFeatures(): List<WindowsBeta7Feature> =
+        FEATURE_TABLE.trimIndent().lines()
+            .filter { it.isNotBlank() }
+            .map { line ->
+                val p = line.split(" | ")
+                WindowsBeta7Feature(p[0], p[1], AndroidParityStatus.valueOf(p[2]), p[3])
+            }
 
     /** Windows changes in this reference that Android has not yet ported. */
     fun leftBehind(): List<WindowsBeta7Feature> =
