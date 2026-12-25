@@ -341,7 +341,12 @@ private fun DestinationContent(
             statusMessage = state.statusMessage,
             onRefresh = onRefresh,
         )
-        AppDestination.Casting -> CastingScreen(state.selectedMedia)
+        AppDestination.Casting -> CastingScreen(
+            selectedMedia = state.selectedMedia,
+            streamUrl = state.selectedMedia?.streamUrl?.let(absoluteMediaUrl),
+            token = sessionToken(),
+            artworkUrl = state.selectedMedia?.artworkUrl?.let(absoluteMediaUrl),
+        )
         AppDestination.Intelligence -> IntelligenceScreen(
             library = state.library,
             enabled = state.autopilotEnabled,

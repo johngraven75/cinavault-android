@@ -56,15 +56,12 @@ import androidx.media3.ui.PlayerView
 import java.io.File
 import kotlinx.coroutines.delay
 import com.cinavault.android.data.MediaItem
+import com.cinavault.android.cast.CastPlayer
 import com.cinavault.android.ui.theme.CinaVaultCyan
 import com.cinavault.android.ui.theme.CinaVaultMagenta
 import com.cinavault.android.ui.theme.CinaVaultMuted
 import com.cinavault.android.ui.theme.CinaVaultPanel
 import com.cinavault.android.ui.theme.CinaVaultText
-import com.google.android.gms.cast.MediaInfo
-import com.google.android.gms.cast.MediaLoadRequestData
-import com.google.android.gms.cast.MediaMetadata
-import com.google.android.gms.cast.framework.CastContext
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -274,34 +271,26 @@ fun PlayerScreen(
                     Spacer(Modifier.height(16.dp))
                     Button(
                         onClick = {
-                            val castSession = runCatching {
-                                CastContext.getSharedInstance(context)
-                                    .sessionManager
-                                    .currentCastSession
-                            }.getOrNull()
-                            val remoteClient = castSession?.remoteMediaClient
-                            if (remoteClient == null) {
+                            // Chromecast handoff lives in CastPlayer: the MIME
+                            // type follows the container (not hardcoded mp4),
+                            // the token is offered in customData for a
+                            // CinaVault receiver, and the load result is
+                            // checked instead of assumed (review F2).
+                            // CastPlayer delivers the callback on the main
+                            // thread, so toasts and player calls are safe here.
+                            CastPlayer.loadMedia(
+                                context = context,
+                                media = media,
+                                streamUrl = streamUrl,
+                                token = token,
+                                artworkUrl = artworkUrl,
+                            ) { success, message ->
                                 Toast.makeText(
                                     context,
-                                    "Choose a Cast device from the Cast button first.",
-                                    Toast.LENGTH_LONG,
+                                    message,
+                                    if (success) Toast.LENGTH_SHORT else Toast.LENGTH_LONG,
                                 ).show()
-                            } else {
-                                val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
-                                    putString(MediaMetadata.KEY_TITLE, media.title)
-                                }
-                                val mediaInfo = MediaInfo.Builder(streamUrl)
-                                    .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-                                    .setContentType("video/mp4")
-                                    .setMetadata(metadata)
-                                    .build()
-                                remoteClient.load(
-                                    MediaLoadRequestData.Builder()
-                                        .setMediaInfo(mediaInfo)
-                                        .setAutoplay(true)
-                                        .build(),
-                                )
-                                Toast.makeText(context, "Casting ${media.title}", Toast.LENGTH_SHORT).show()
+                                if (success) player.pause()
                             }
                         },
                         colors = ButtonDefaults.buttonColors(
