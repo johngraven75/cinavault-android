@@ -3,6 +3,7 @@ package com.cinavault.android.ui
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Refresh
@@ -68,8 +70,13 @@ import com.cinavault.android.ui.theme.CinaVaultMagenta
 import com.cinavault.android.ui.theme.CinaVaultMuted
 import com.cinavault.android.ui.theme.CinaVaultOrchid
 import com.cinavault.android.ui.theme.CinaVaultPanel
+import com.cinavault.android.ui.theme.CinaVaultSkin
 import com.cinavault.android.ui.theme.CinaVaultSolar
 import com.cinavault.android.ui.theme.CinaVaultText
+import com.cinavault.android.ui.theme.LocalCinaVaultPalette
+import com.cinavault.android.ui.theme.LocalCinaVaultSkin
+import com.cinavault.android.ui.theme.LocalCinaVaultSkinController
+import com.cinavault.android.ui.theme.palette
 import com.google.android.gms.cast.framework.CastButtonFactory
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
@@ -205,7 +212,47 @@ fun SettingsScreen(session: RemoteSession, serverInfo: ServerInfo?, onLogout: ()
             DetailRow(Icons.Rounded.CloudDone, "Server", "${serverInfo?.name ?: "CinaVault Premium"} ${serverInfo?.version ?: ""}")
             DetailRow(Icons.Rounded.EnhancedEncryption, "Session storage", "Android Keystore AES-GCM")
         }
+        AppearancePanel()
         Button(onClick = onLogout, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C2340))) { Icon(Icons.Rounded.Logout, null); Text("  Sign out and erase session") }
+    }
+}
+
+@Composable
+private fun AppearancePanel() {
+    val activeSkin = LocalCinaVaultSkin.current
+    val controller = LocalCinaVaultSkinController.current
+    GlassPanel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Palette, null, tint = LocalCinaVaultPalette.current.primary, modifier = Modifier.size(16.dp))
+            Text("  Appearance", color = CinaVaultText, fontWeight = FontWeight.Black)
+        }
+        Text("Skin applies across the app and is remembered on this device. Aurum Noir is the default.", color = CinaVaultMuted, fontSize = 12.sp)
+        CinaVaultSkin.values().forEach { skin ->
+            val skinPalette = skin.palette()
+            val selected = skin == activeSkin
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(skinPalette.panel.copy(alpha = .9f), RoundedCornerShape(18.dp))
+                    .border(1.dp, if (selected) skinPalette.primary.copy(alpha = .65f) else Color.White.copy(alpha = .08f), RoundedCornerShape(18.dp))
+                    .clickable(enabled = controller != null && !selected) { controller?.select(skin) }
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf(skinPalette.primary, skinPalette.secondary, skinPalette.tertiary).forEach { swatch ->
+                        Box(Modifier.size(14.dp).background(swatch, RoundedCornerShape(5.dp)))
+                    }
+                }
+                Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                    Text(skin.displayName, color = skinPalette.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(skin.tagline, color = skinPalette.muted, fontSize = 10.sp)
+                }
+                if (selected) {
+                    Text("ACTIVE", color = skinPalette.primary, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                }
+            }
+        }
     }
 }
 

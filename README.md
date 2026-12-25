@@ -1,6 +1,8 @@
 # CinaVault Android
 
-Android client for CinaVault Premium **v1.0.3 Pre-Beta Build 103**.
+Android client for CinaVault Premium **v2.1.7-beta-7** (Windows main `2a7638dd`).
+
+> Scope, stated plainly: Android is a Kotlin native **remote client** for a CinaVault Premium server, not the Windows server itself. This PR pairs Android's version numbering with Windows v2.1.7-beta-7 (Beta 7 Build 219) and records the beta-7 gap audit in `docs/platform-parity.json` (`windowsBeta7`) and `app/src/main/java/com/cinavault/android/data/WindowsBeta7Parity.kt`. It does **not** make Android a full duplicate of Windows yet. Six Windows changes remain explicitly flagged as left behind on Android — card Match/Unmatch/Lookup, local adult poster/metadata automation, vault encryption, WireGuard VPN, Google Drive OAuth/listing, and adult-provider gating / store-safe mode — and require follow-up port work or an explicit owner exception for that change. This build also carries the Phase 7 skin (Aurum Noir default; Neon Dynasty and Aurora Royale selectable) and a first-class Tailscale connection path — see the `phase7-skin-themes` and `tailscale-connectivity` entries in the parity record. Under the 2026-11-02 standing rule, Android alone being green does not make the platform set green: the set is green only when every OS version is greenlit through publish and release.
 
 This repository follows the same release discipline as the Windows application:
 
@@ -18,7 +20,7 @@ The Android application will connect to a CinaVault Premium server through its a
 
 ## Downloadable test build
 
-The `Android v1.0.3 Pre-Beta Build 103 Installable TEST APK` workflow publishes a clearly
+The `Android v2.1.7-beta-7 Installable TEST APK` workflow publishes a clearly
 labeled debug-signed prerelease APK, SHA-256 checksum, and install notes. This TEST
 package uses the `.debug` application id so it cannot be confused with or replace
 the production-signed app.
