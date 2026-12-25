@@ -3,8 +3,8 @@
   "contractId": "cinavault-platform-parity-v1",
   "reference": {
     "repository": "johngraven75/CinaVault-Premium",
-    "release": "v2.1.7-beta-3",
-    "displayName": "v2.1.7-beta-3",
+    "release": "v2.1.7-beta-7",
+    "displayName": "v2.1.7 Beta 7 Build 219",
     "semanticVersion": "2.1.7",
     "platform": "windows"
   },
@@ -12,12 +12,13 @@
     "effective": "2026-11-02",
     "rule": "Every change to the current CinaVault Premium Windows build carries over to ALL OS versions (Debian/Zorin Linux, Android, iOS) on EVERY new build, nothing left behind, unless the owner specifically says otherwise for that change.",
     "greenDefinition": "Nothing counts as green until ALL OS versions are greenlit - checked and passing workflow all the way through publish and release, on every platform. A single platform being green, including Android alone or Windows alone, does not make the platform set green.",
-    "scope": "This Android repository records its own carried-over and left-behind items in windowsBeta3 below; left-behind items are flagged, not silently dropped, and require follow-up port work or an explicit owner exception for that change."
+    "scope": "This Android repository records its own carried-over and left-behind items in windowsBeta7 below; left-behind items are flagged, not silently dropped, and require follow-up port work or an explicit owner exception for that change."
   },
-  "windowsBeta3": {
-    "referenceMain": "7bd0b75c",
-    "release": "v2.1.7-beta-3",
-    "windowsMergedWork": "Six fixes from CinaVault-Premium PRs #190 and #191, vault encryption from PR #192, and docs cleanup from PR #193 (main head 7bd0b75c).",
+  "windowsBeta7": {
+    "referenceMain": "2a7638dd",
+    "release": "v2.1.7-beta-7",
+    "displayName": "v2.1.7 Beta 7 Build 219",
+    "windowsMergedWork": "Everything in Beta 6 (market-curve AI PR #208, cinematic UI PR #213, vault-unlock fix PR #215, identity PR #216) plus Beta 7: Vision ID automatic verification PR #226, docs refresh PR #227, the six redesign phases PRs #229/#235-#239 (Phase 5 carries the first-launch adult-provider defaults: ThePornDB and StashDB only), the Beta 7 release PR #241, and the carry-forward restoration fix PR #242 (release target main 2a7638dd).",
     "androidScopeNote": "Android is a Kotlin native REMOTE client for a Premium server, not the Windows server itself. 'via-server' below means the Windows server does the work and Android only displays or triggers it through the authenticated remote API. It is not a claim that Android implements the feature locally.",
     "features": [
       {
@@ -39,6 +40,12 @@
         "note": "Enrichment runs on the Windows server; Android refreshes visible cards through stable media-key reconciliation. There is no local enrichment engine on Android."
       },
       {
+        "id": "vision-id-verification",
+        "windowsFeature": "Vision ID poster and metadata verification with automatic autopilot (Beta 7)",
+        "androidStatus": "via-server",
+        "note": "Verification and the autopilot run on the server. Android only displays the verified state the server reports for each item; it runs no vision model locally."
+      },
+      {
         "id": "card-match-unmatch-lookup",
         "windowsFeature": "3-dot card menu: Match, Unmatch, Lookup",
         "androidStatus": "not-implemented",
@@ -57,16 +64,22 @@
         "note": "LEFT BEHIND: adult provider asset files are bundled but no Android code references them to run local automation; any automation today is server-side only."
       },
       {
+        "id": "adult-first-launch-defaults",
+        "windowsFeature": "First-launch adult metadata defaults: ThePornDB and StashDB only (Beta 7)",
+        "androidStatus": "via-server",
+        "note": "The default is a property of the Windows server's first launch, so a fresh server paired with this client already carries it. Android itself has no provider setup flow."
+      },
+      {
         "id": "vault-encryption",
         "windowsFeature": "App vault encryption: passphrase, XChaCha20-Poly1305, Argon2id",
         "androidStatus": "not-implemented",
-        "note": "LEFT BEHIND: no passphrase gate, XChaCha20-Poly1305 or Argon2id exists on Android. SecureSessionStore is AndroidKeyStore AES-GCM session storage only and is not a vault; it must not be described as vault encryption."
+        "note": "LEFT BEHIND: no passphrase gate, XChaCha20-Poly1305 or Argon2id exists on Android. SecureSessionStore is AndroidKeyStore AES-GCM session storage only and is not a vault; it must not be described as vault encryption. The Beta 6 vault-unlock freeze fix is a Windows-internal change with no Android counterpart."
       },
       {
         "id": "wireguard-vpn",
         "windowsFeature": "WireGuard VPN install and profiles",
         "androidStatus": "not-implemented",
-        "note": "LEFT BEHIND: no WireGuard code, profile store or VPN service exists on Android."
+        "note": "LEFT BEHIND: no WireGuard code, profile store or VPN service exists on Android. This is the Windows server's own VPN feature; the separate Tailscale connection path below is the phone-side tunnel and does not replace it."
       },
       {
         "id": "google-drive",
@@ -81,10 +94,22 @@
         "note": "LEFT BEHIND: Android has no store-safe edition gate. Its shared contract requires every metadata provider to remain enabled, and bundled adult provider assets are marked enabled with no gate found in Android code."
       },
       {
-        "id": "spatial-dark-ui-themes",
-        "windowsFeature": "Spatial dark UI with accent themes",
+        "id": "redesign-shell-and-home",
+        "windowsFeature": "Six-phase redesign: plain-language shell, streaming Home, one design system (Beta 7)",
+        "androidStatus": "platform-limitation",
+        "note": "The redesign is a Windows-frontend change. Android implements the same visual contract in its own native Compose shell (plain-language destinations, discovery home, larger poster cards); there is no shared frontend code to port. The Phase 7 skin below is the part of the new look that does carry over."
+      },
+      {
+        "id": "phase7-skin-themes",
+        "windowsFeature": "Phase 7 skin: Aurum Noir default, Neon Dynasty and Aurora Royale selectable",
         "androidStatus": "implemented",
-        "note": "Dark CinaVault theme with electric-cyan, orchid, magenta, emerald and solar accents, adaptive rail or bottom navigation, and reduced-motion support."
+        "note": "Ported in this build: the three Phase 7 palettes are Compose skins in CinaVaultTheme.kt, Aurum Noir is the default, the other two are selectable in Settings and persisted, and the deep-rounded shape language ships with them. Screens that still reference the legacy default-skin tokens directly are a recorded follow-on; the skin is not claimed pixel-identical to Windows."
+      },
+      {
+        "id": "tailscale-connectivity",
+        "windowsFeature": "Tailscale connection path to the server (owner-directed Android addition, 2026-12-25)",
+        "androidStatus": "implemented",
+        "note": "Implemented in this build, scoped honestly: the app accepts the server's tailnet address (100.64.0.0/10 or a MagicDNS *.ts.net name) as a first-class endpoint and connects while the phone's own Tailscale VPN is up. The app does NOT embed a tunnel: there is no tsnet runtime in this codebase, and plain http is accepted only for tailnet hosts, never for the public internet."
       },
       {
         "id": "server-core-local",

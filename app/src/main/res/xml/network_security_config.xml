@@ -1,8 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Cleartext stays forbidden globally. The single exception is the
+    Tailscale MagicDNS namespace (ts.net): traffic to those names rides
+    inside the phone's WireGuard tunnel when the Tailscale VPN is up,
+    and TailnetEndpoint only accepts http:// for tailnet hosts.
+    Raw 100.64.0.0/10 addresses are intentionally NOT listed here:
+    IP literals would need one entry per server, and the recommended
+    setup is Tailscale Serve, which gives the MagicDNS name a real
+    HTTPS certificate so no cleartext is needed at all.
+-->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">ts.net</domain>
+    </domain-config>
 </network-security-config>
