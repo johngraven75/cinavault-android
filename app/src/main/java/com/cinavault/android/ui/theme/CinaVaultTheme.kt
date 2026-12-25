@@ -57,46 +57,51 @@ data class CinaVaultPalette(
     val muted: Color,
 )
 
-val AurumNoirPalette = CinaVaultPalette(
-    ink = Color(0xFF0B0910),
-    panel = Color(0xFF1E180A), // derived: demo glass rgba(30,24,10,0.55) as a solid
-    panelElevated = Color(0xFF2A2110), // derived, same family
-    primary = Color(0xFFF5C86B),
-    secondary = Color(0xFFC9932B),
-    tertiary = Color(0xFFFFF0C2),
-    magenta = Color(0xFFE3A82B), // derived gold-family feature accent
-    solar = Color(0xFFF5C86B),
-    emerald = Color(0xFFFFE9A8), // demo spark color
-    text = Color(0xFFFDF6E3),
-    muted = Color(0xFFB8AB8D),
+private fun paletteOf(ink: Long, panel: Long, panelElevated: Long, primary: Long, secondary: Long, tertiary: Long, magenta: Long, solar: Long, emerald: Long, text: Long, muted: Long) = CinaVaultPalette(Color(ink), Color(panel), Color(panelElevated), Color(primary), Color(secondary), Color(tertiary), Color(magenta), Color(solar), Color(emerald), Color(text), Color(muted))
+
+// Panel tones derived from the demo glass rgba(30,24,10,0.55); magenta is a derived gold-family accent; emerald is the demo spark color.
+val AurumNoirPalette = paletteOf(
+    ink = 0xFF0B0910,
+    panel = 0xFF1E180A,
+    panelElevated = 0xFF2A2110,
+    primary = 0xFFF5C86B,
+    secondary = 0xFFC9932B,
+    tertiary = 0xFFFFF0C2,
+    magenta = 0xFFE3A82B,
+    solar = 0xFFF5C86B,
+    emerald = 0xFFFFE9A8,
+    text = 0xFFFDF6E3,
+    muted = 0xFFB8AB8D,
 )
 
-val NeonDynastyPalette = CinaVaultPalette(
-    ink = Color(0xFF08071A),
-    panel = Color(0xFF181036), // derived: demo glass rgba(24,16,54,0.55) as a solid
-    panelElevated = Color(0xFF241457), // derived, same family
-    primary = Color(0xFFE879F9),
-    secondary = Color(0xFF67E8F9),
-    tertiary = Color(0xFFA78BFA),
-    magenta = Color(0xFFE879F9),
-    solar = Color(0xFFF0ABFC), // demo spark color
-    emerald = Color(0xFF67E8F9),
-    text = Color(0xFFF4F0FF),
-    muted = Color(0xFFA99FD6),
+// Panel tones derived from the demo glass rgba(24,16,54,0.55); solar is the demo spark color.
+val NeonDynastyPalette = paletteOf(
+    ink = 0xFF08071A,
+    panel = 0xFF181036,
+    panelElevated = 0xFF241457,
+    primary = 0xFFE879F9,
+    secondary = 0xFF67E8F9,
+    tertiary = 0xFFA78BFA,
+    magenta = 0xFFE879F9,
+    solar = 0xFFF0ABFC,
+    emerald = 0xFF67E8F9,
+    text = 0xFFF4F0FF,
+    muted = 0xFFA99FD6,
 )
 
-val AuroraRoyalePalette = CinaVaultPalette(
-    ink = Color(0xFF04120E),
-    panel = Color(0xFF062018), // derived: demo glass rgba(6,32,24,0.55) as a solid
-    panelElevated = Color(0xFF0A2E22), // derived, same family
-    primary = Color(0xFF5EEAD4),
-    secondary = Color(0xFF7DD3FC),
-    tertiary = Color(0xFFC4B5FD),
-    magenta = Color(0xFFC4B5FD),
-    solar = Color(0xFFA7F3D0),
-    emerald = Color(0xFF5EEAD4),
-    text = Color(0xFFECFDF5),
-    muted = Color(0xFF93B8A8),
+// Panel tones derived from the demo glass rgba(6,32,24,0.55).
+val AuroraRoyalePalette = paletteOf(
+    ink = 0xFF04120E,
+    panel = 0xFF062018,
+    panelElevated = 0xFF0A2E22,
+    primary = 0xFF5EEAD4,
+    secondary = 0xFF7DD3FC,
+    tertiary = 0xFFC4B5FD,
+    magenta = 0xFFC4B5FD,
+    solar = 0xFFA7F3D0,
+    emerald = 0xFF5EEAD4,
+    text = 0xFFECFDF5,
+    muted = 0xFF93B8A8,
 )
 
 fun CinaVaultSkin.palette(): CinaVaultPalette = when (this) {

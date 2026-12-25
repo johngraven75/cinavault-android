@@ -45,8 +45,10 @@ object WindowsBeta7Parity {
             "otherwise for that change. Nothing counts as green until ALL OS " +
             "versions are greenlit through publish and release."
 
+    private fun feature(id: String, windowsFeature: String, androidStatus: AndroidParityStatus, note: String) = WindowsBeta7Feature(id, windowsFeature, androidStatus, note)
+
     val FEATURES: List<WindowsBeta7Feature> = listOf(
-        WindowsBeta7Feature(
+        feature(
             id = "library-remote-browsing",
             windowsFeature = "Library browsing with authenticated artwork and streaming",
             androidStatus = AndroidParityStatus.VIA_SERVER,
@@ -54,14 +56,14 @@ object WindowsBeta7Parity {
                 "media keys and authenticated artwork and byte-range streams; " +
                 "it does not own the library database.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "player-and-casting",
             windowsFeature = "Media playback and casting",
             androidStatus = AndroidParityStatus.IMPLEMENTED,
             note = "Media3 ExoPlayer playback with a background media session " +
                 "service and Google Cast discovery and playback handoff.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "metadata-and-poster-refresh",
             windowsFeature = "Metadata and poster refresh on media cards",
             androidStatus = AndroidParityStatus.VIA_SERVER,
@@ -69,7 +71,7 @@ object WindowsBeta7Parity {
                 "visible cards through stable media-key reconciliation. " +
                 "There is no local enrichment engine on Android.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "vision-id-verification",
             windowsFeature = "Vision ID poster and metadata verification with automatic autopilot (Beta 7)",
             androidStatus = AndroidParityStatus.VIA_SERVER,
@@ -77,7 +79,7 @@ object WindowsBeta7Parity {
                 "only displays the verified state the server reports for " +
                 "each item; it runs no vision model locally.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "card-match-unmatch-lookup",
             windowsFeature = "3-dot card menu: Match, Unmatch, Lookup",
             androidStatus = AndroidParityStatus.NOT_IMPLEMENTED,
@@ -85,7 +87,7 @@ object WindowsBeta7Parity {
                 "codebase, so Match, Unmatch and Lookup cannot be run from " +
                 "an Android media card. Windows offers them in CardCornerMenu.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "background-ai-enrichment",
             windowsFeature = "Background AI enrichment and AI Autopilot",
             androidStatus = AndroidParityStatus.VIA_SERVER,
@@ -93,7 +95,7 @@ object WindowsBeta7Parity {
                 "the agent panel and runs a server action only when the " +
                 "control snapshot reports it as enabled.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "adult-poster-metadata-automation",
             windowsFeature = "Adult poster and metadata automation",
             androidStatus = AndroidParityStatus.NOT_IMPLEMENTED,
@@ -101,7 +103,7 @@ object WindowsBeta7Parity {
                 "no Android code references them to run local automation; " +
                 "any automation today is server-side only.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "adult-first-launch-defaults",
             windowsFeature = "First-launch adult metadata defaults: ThePornDB and StashDB only (Beta 7)",
             androidStatus = AndroidParityStatus.VIA_SERVER,
@@ -109,7 +111,7 @@ object WindowsBeta7Parity {
                 "launch, so a fresh server paired with this client already " +
                 "carries it. Android itself has no provider setup flow.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "vault-encryption",
             windowsFeature = "App vault encryption: passphrase, XChaCha20-Poly1305, Argon2id",
             androidStatus = AndroidParityStatus.NOT_IMPLEMENTED,
@@ -120,7 +122,7 @@ object WindowsBeta7Parity {
                 "The Beta 6 vault-unlock freeze fix is a Windows-internal " +
                 "change with no Android counterpart.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "wireguard-vpn",
             windowsFeature = "WireGuard VPN install and profiles",
             androidStatus = AndroidParityStatus.NOT_IMPLEMENTED,
@@ -129,7 +131,7 @@ object WindowsBeta7Parity {
                 "own VPN feature; the separate Tailscale connection path " +
                 "below is the phone-side tunnel and does not replace it.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "google-drive",
             windowsFeature = "Google Drive OAuth and listing",
             androidStatus = AndroidParityStatus.NOT_IMPLEMENTED,
@@ -137,7 +139,7 @@ object WindowsBeta7Parity {
                 "exists on Android. On Windows, Drive listing and " +
                 "ingestion remain a follow-up even after the OAuth work.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "adult-gating-store-safe",
             windowsFeature = "Adult-provider gating and store-safe mode",
             androidStatus = AndroidParityStatus.NOT_IMPLEMENTED,
@@ -146,7 +148,7 @@ object WindowsBeta7Parity {
                 "remain enabled, and bundled adult provider assets are " +
                 "marked enabled with no gate found in Android code.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "redesign-shell-and-home",
             windowsFeature = "Six-phase redesign: plain-language shell, streaming Home, one design system (Beta 7)",
             androidStatus = AndroidParityStatus.PLATFORM_LIMITATION,
@@ -157,7 +159,7 @@ object WindowsBeta7Parity {
                 "code to port. The Phase 7 skin below is the part of the " +
                 "new look that does carry over.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "phase7-skin-themes",
             windowsFeature = "Phase 7 skin: Aurum Noir default, Neon Dynasty and Aurora Royale selectable",
             androidStatus = AndroidParityStatus.IMPLEMENTED,
@@ -169,7 +171,7 @@ object WindowsBeta7Parity {
                 "default-skin tokens directly are a recorded follow-on; " +
                 "the skin is not claimed pixel-identical to Windows.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "tailscale-connectivity",
             windowsFeature = "Tailscale connection path to the server (owner-directed Android addition, 2026-12-25)",
             androidStatus = AndroidParityStatus.IMPLEMENTED,
@@ -181,7 +183,7 @@ object WindowsBeta7Parity {
                 "runtime in this codebase, and plain http is accepted " +
                 "only for tailnet hosts, never for the public internet.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "server-core-local",
             windowsFeature = "Local server core runtime",
             androidStatus = AndroidParityStatus.PLATFORM_LIMITATION,
@@ -191,7 +193,7 @@ object WindowsBeta7Parity {
                 "views, which show an action only when the server " +
                 "confirms support.",
         ),
-        WindowsBeta7Feature(
+        feature(
             id = "other-destinations-remote-controls",
             windowsFeature = "Downloads, Live TV, Security, Cloud and NAS, Extensions, Settings destinations",
             androidStatus = AndroidParityStatus.VIA_SERVER,
