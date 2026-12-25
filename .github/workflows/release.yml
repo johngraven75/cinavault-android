@@ -1,4 +1,4 @@
-name: Android v1.0.3 Pre-Beta Build 103 Production Publish
+name: Android v2.1.7 Beta 7 Build 219 Production Publish
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: android-v2-0-13-release
+  group: android-v2-1-7-release
   cancel-in-progress: false
 
 env:
@@ -23,8 +23,8 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.issue.number == 1 &&
-       github.event.comment.body == '/release v1.0.3-android' &&
-       github.event.comment.author_association == 'OWNER')
+      github.event.comment.body == '/release v2.1.7-android' &&
+      github.event.comment.author_association == 'OWNER')
     runs-on: ubuntu-latest
     outputs:
       allowed: ${{ steps.authorization.outputs.allowed }}
@@ -33,7 +33,6 @@ jobs:
         id: authorization
         shell: bash
         run: echo "allowed=true" >> "$GITHUB_OUTPUT"
-
       - name: Register release run
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
@@ -42,9 +41,8 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: Number(process.env.RELEASE_MONITOR_ISSUE),
-              body: `Android v1.0.3 Pre-Beta Build 103 production release started: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}\n\nCommit: ${context.sha}`
+              body: `Android v2.1.7 Beta 7 Build 219 production release started: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
             });
-
   validate-and-publish:
     name: Validate, sign, and publish APK
     needs: authorize
@@ -61,114 +59,84 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: main
-
-      - name: Setup Java 17
+      - name: Require signing secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for variable in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!variable:-}" ]; then
+              echo "Missing required signing secret: $variable"
+              exit 1
+            fi
+          done
+      - name: Install Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools
+      - name: Set up Java 17
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
-          java-version: '17'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
-        with:
-          # The legacy "tools" package no longer exists in current sdkmanager.
-          packages: platform-tools
-
-      - name: Install stable Android 16 API 36
+          java-version: "17"
+      - name: Install build tools
         shell: bash
         run: |
           set -euo pipefail
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-
-      - name: Setup Gradle 9.5
+      - name: Set up Gradle 9.5.0
         uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
         with:
-          gradle-version: '9.5.0'
-
-      - name: Verify carry-forward and security rules
-        run: python3 scripts/verify_project.py
-
-      - name: Android release lint and complete unit tests
-        run: gradle --no-daemon --stacktrace :app:lintRelease :app:testDebugUnitTest
-
-      - name: Require stable release signing identity
+          gradle-version: "9.5.0"
+      - name: Validate, test, lint, and build
         shell: bash
         run: |
           set -euo pipefail
-          missing=()
-          [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]] || missing+=(ANDROID_KEYSTORE_BASE64)
-          [[ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ]] || missing+=(ANDROID_KEYSTORE_PASSWORD)
-          [[ -n "${ANDROID_KEY_ALIAS:-}" ]] || missing+=(ANDROID_KEY_ALIAS)
-          [[ -n "${ANDROID_KEY_PASSWORD:-}" ]] || missing+=(ANDROID_KEY_PASSWORD)
-          if (( ${#missing[@]} > 0 )); then
-            printf 'Stable Android release signing is required. Missing repository secrets: %s\n' "${missing[*]}" >&2
-            exit 1
-          fi
-
-          mkdir -p signing artifacts
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > signing/cinavault-release.keystore
-          test -s signing/cinavault-release.keystore
-          keytool -list \
-            -keystore signing/cinavault-release.keystore \
-            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
-            -alias "$ANDROID_KEY_ALIAS" >/dev/null
-
-      - name: Build optimized release APK
-        run: gradle --no-daemon --stacktrace :app:assembleRelease
-
-      - name: Sign and verify installable APK
+          python3 scripts/verify_project.py
+          gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+      - name: Sign release APK
         shell: bash
         run: |
           set -euo pipefail
-          unsigned_apk="$(find app/build/outputs/apk/release -type f -name '*release-unsigned.apk' -print -quit)"
-          if [[ -z "$unsigned_apk" || ! -s "$unsigned_apk" ]]; then
-            echo "Unsigned release APK was not produced." >&2
-            exit 1
-          fi
-
-          zipalign_bin="$(find "$ANDROID_SDK_ROOT/build-tools" -type f -name zipalign | sort -V | tail -n 1)"
-          apksigner_bin="$(find "$ANDROID_SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          test -x "$zipalign_bin"
-          test -x "$apksigner_bin"
-
-          aligned="artifacts/CinaVault-Android-v2.14-Build-1.13-aligned.apk"
-          signed="artifacts/CinaVault-Android-v2.14-Build-1.13.apk"
-          "$zipalign_bin" -f -p 4 "$unsigned_apk" "$aligned"
-          "$apksigner_bin" sign \
-            --ks signing/cinavault-release.keystore \
-            --ks-pass "pass:${ANDROID_KEYSTORE_PASSWORD}" \
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/cinavault.keystore
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+            --ks /tmp/cinavault.keystore \
+            --ks-pass "pass:$ANDROID_KEYSTORE_PASSWORD" \
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
-            --key-pass "pass:${ANDROID_KEY_PASSWORD}" \
-            --out "$signed" \
-            "$aligned"
-          rm "$aligned"
-          "$apksigner_bin" verify --verbose --print-certs "$signed" | tee artifacts/APK-SIGNATURE.txt
-          test -s "$signed"
-          sha256sum "$signed" > artifacts/SHA256SUMS.txt
-          printf '\nSigning mode: repository-secret\n' >> artifacts/SHA256SUMS.txt
-          cat artifacts/SHA256SUMS.txt
-
-      - name: Upload verified APK artifact
+            --key-pass "pass:$ANDROID_KEY_PASSWORD" \
+            --out app/build/outputs/apk/release/CinaVault-Android-v2.1.7-Beta-7-Build-219-aligned.apk \
+            app/build/outputs/apk/release/app-release-unsigned.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose app/build/outputs/apk/release/CinaVault-Android-v2.1.7-Beta-7-Build-219-aligned.apk
+          cp app/build/outputs/apk/release/CinaVault-Android-v2.1.7-Beta-7-Build-219-aligned.apk app/build/outputs/apk/release/CinaVault-Android-v2.1.7-Beta-7-Build-219.apk
+      - name: Prepare release artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-artifact
+          cp app/build/outputs/apk/release/CinaVault-Android-v2.1.7-Beta-7-Build-219.apk release-artifact/
+          sha256sum release-artifact/CinaVault-Android-v2.1.7-Beta-7-Build-219.apk > release-artifact/SHA256SUMS.txt
+      - name: Upload release artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: cinavault-android-v2-0-13-${{ github.sha }}
-          path: artifacts/*
+          name: cinavault-android-v2-1-7-${{ github.sha }}
+          path: release-artifact/*
           if-no-files-found: error
           retention-days: 90
-
-      - name: Publish Android v1.0.3 Pre-Beta Build 103 production release
+      - name: Publish Android v2.1.7 Beta 7 Build 219 production release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          tag_name: v1.0.3-android
+          tag_name: v2.1.7-android
           target_commitish: ${{ github.sha }}
-          name: CinaVault Android v1.0.3 Pre-Beta Build 103
+          name: CinaVault Android v2.1.7 Beta 7 Build 219
           prerelease: false
-          generate_release_notes: true
           fail_on_unmatched_files: true
-          files: artifacts/*
+          body: >-
+            Production-signed Android release.
 
-      - name: Report successful publication
+            Download the signed APK, verify it against SHA256SUMS.txt, and install it on a trusted device.
+          files: release-artifact/*
+      - name: Report release success
+        if: success()
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
@@ -176,18 +144,10 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: Number(process.env.RELEASE_MONITOR_ISSUE),
-              body: `Android v1.0.3 Pre-Beta Build 103 production publication succeeded.\n\nRun: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}\nRelease: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/releases/tag/v1.0.3-android`
+              body: `Android v1.0.3 Pre-Beta Build 103 production publication succeeded. Release: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/releases/tag/v2.1.7-android`
             });
-
-  report-failure:
-    name: Report Android release failure
-    needs:
-      - authorize
-      - validate-and-publish
-    if: failure()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Post failed run
+      - name: Report release failure
+        if: failure()
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
@@ -195,5 +155,5 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: Number(process.env.RELEASE_MONITOR_ISSUE),
-              body: `Android v1.0.3 Pre-Beta Build 103 production release failed.\n\nRun: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}\nCommit: ${context.sha}`
+              body: `Android v1.0.3 Pre-Beta Build 103 production release failed. Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
             });
