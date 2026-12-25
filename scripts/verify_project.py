@@ -82,6 +82,49 @@ require(
     "CastContext",
     "MediaLoadRequestData",
 )
+require("app/src/main/AndroidManifest.xml", "CHANGE_WIFI_MULTICAST_STATE")
+require(
+    "app/src/main/java/com/cinavault/android/cast/CastMedia.kt",
+    "mimeTypeFor",
+    "castCustomDataJson",
+    "video/x-matroska",
+)
+require(
+    "app/src/main/java/com/cinavault/android/cast/dlna/DlnaProtocol.kt",
+    "AVTransport",
+    "parseDeviceDescription",
+    "setAvTransportUri",
+    "disallow-doctype-decl",
+    "audioItem",
+)
+require(
+    "app/src/main/java/com/cinavault/android/cast/dlna/DlnaDiscovery.kt",
+    "MulticastLock",
+    "ssdpSearchRequest",
+)
+require(
+    "app/src/main/java/com/cinavault/android/cast/dlna/DlnaController.kt",
+    "SOAPAction",
+    "positionSeconds",
+)
+require(
+    "app/src/main/java/com/cinavault/android/cast/dlna/LanHttp.kt",
+    "isPrivateLanHost",
+    "Refusing LAN HTTP",
+    "MAX_RESPONSE_BYTES",
+)
+require(
+    "app/src/main/java/com/cinavault/android/ui/ControlScreens.kt",
+    "DlnaDiscovery",
+    "Find DLNA renderers",
+)
+require(
+    "app/src/test/java/com/cinavault/android/CastingTest.kt",
+    "mimeType_prefersContainerExtension",
+    "parseDeviceDescription_rejectsDoctypeXxe",
+    "lanHttp_refusesNonLanHostsWithoutConnecting",
+)
+
 require(
     "app/src/main/java/com/cinavault/android/CinaVaultViewModel.kt",
     "SecureSessionStore",
