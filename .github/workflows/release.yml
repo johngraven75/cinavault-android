@@ -59,7 +59,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: main
-      - name: Require signing secrets
+      - name: Require stable release signing identity
         shell: bash
         run: |
           set -euo pipefail
